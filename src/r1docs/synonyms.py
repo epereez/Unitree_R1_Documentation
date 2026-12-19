@@ -28,6 +28,9 @@ GROUPS: List[List[str]] = [
     ["rl", "reinforcement", "policy", "mjlab", "isaac"],
     ["teleop", "teleoperation", "xr", "vr", "apple", "quest"],
     ["update", "upgrade", "ota", "firmware", "version"],
+    ["install", "installation", "mount", "mounting", "setup"],
+    ["calibrate", "calibration"],
+    ["configure", "configuration", "config"],
 ]
 
 SYNONYM_WEIGHT = 0.35

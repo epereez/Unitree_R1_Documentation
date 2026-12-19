@@ -4,6 +4,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import sys
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -109,7 +110,13 @@ class Searcher:
             from .semantic import rrf
 
             kw = [i for _, i in ranked[:100]]
-            sem_hits = self.semantic.search(query, k=100, allowed=self._allowed(sources))
+            try:
+                sem_hits = self.semantic.search(query, k=100, allowed=self._allowed(sources))
+            except Exception as e:  # model can't load (offline, blocked, broken install)
+                print(f"r1docs: semantic search unavailable ({e}); using keyword search.",
+                      file=sys.stderr)
+                self.semantic = None
+                return self.search(query, k=k, sources=sources, mode="keyword", per_doc=per_doc)
             best = sem_hits[0][0] if sem_hits else 0.0
             sem = [i for sim, i in sem_hits if sim >= best - SEM_MARGIN]
             fused = rrf([kw, sem])

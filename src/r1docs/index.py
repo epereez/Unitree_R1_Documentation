@@ -71,7 +71,9 @@ class BM25Index:
         n = self.n
         self.idf = {t: math.log(1 + (n - len(p) + 0.5) / (len(p) + 0.5))
                     for t, p in self.postings.items()}
-        self._lower_text = [c.get("text", "").lower() for c in self.chunks]
+        # used for the exact-phrase bonus: headings count, so short pages whose
+        # title is the phrase (e.g. video tutorials) aren't outranked by long text
+        self._lower_text = [(title_text(c) + " \n " + c.get("text", "")).lower() for c in self.chunks]
 
     def __init__(self, chunks: Sequence[dict]):
         self.chunks = list(chunks)

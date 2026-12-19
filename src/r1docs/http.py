@@ -43,14 +43,19 @@ class Response:
 
 
 def _ssl_context() -> ssl.SSLContext:
-    # Some Python installs (notably python.org builds on macOS) ship without
-    # CA certificates. Use certifi when it is available.
-    try:
-        import certifi  # type: ignore
+    # The system's certificates come first: on university/company networks the
+    # proxy's certificate lives there (or in SSL_CERT_FILE), and certifi lacks it.
+    # Some Python installs (python.org builds on macOS) have no system
+    # certificates at all; only then fall back to certifi.
+    ctx = ssl.create_default_context()
+    if not ctx.cert_store_stats().get("x509_ca"):
+        try:
+            import certifi  # type: ignore
 
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
-        return ssl.create_default_context()
+            ctx.load_verify_locations(cafile=certifi.where())
+        except Exception:
+            pass
+    return ctx
 
 
 class Fetcher:

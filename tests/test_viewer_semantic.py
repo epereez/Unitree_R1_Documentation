@@ -156,3 +156,19 @@ def test_weak_meaning_matches_are_dropped(raw, tmp_path):
     s = Searcher(chunks, semantic=semantic.build(chunks, tmp_path, FakeEmbedder(), log=lambda *_: None))
     res = s.search("duplicate", k=10, mode="hybrid")
     assert res and all(r["title"] == "Backup and Recovery" for r in res)
+
+
+def test_search_falls_back_to_keywords_when_model_cannot_load(raw, tmp_path):
+    chunks = build_chunks(*raw)
+    sem = semantic.build(chunks, tmp_path, FakeEmbedder(), log=lambda *_: None)
+
+    class Offline(FakeEmbedder):
+        def query(self, text):
+            raise ValueError("Could not load model from any source")
+
+    sem._embedder = Offline()
+    s = Searcher(chunks, semantic=sem)
+    res = s.search("backup", k=3)
+    assert res and res[0]["title"] == "Backup and Recovery"
+    assert s.semantic is None          # switched off for the rest of the session
+    assert s.stats()["semantic"] is None

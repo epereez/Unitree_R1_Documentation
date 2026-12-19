@@ -27,14 +27,15 @@ SUPPORT_SPACES_FULL = (
     "R1_developer",
     "R1-A_developer",
     "R1-A-D_SDK_Development_Guide",
+    # Hands the R1 EDU supports; their own pages rarely say "R1".
+    "dex3-1_hand",
+    "dex1-1_gripper",
 )
 
 # Shared spaces: a page is indexed only if it mentions the R1.
 SUPPORT_SPACES_FILTERED = (
     "Teleoperation",
     "rl_gym",
-    "dex3-1_hand",
-    "dex1-1_gripper",
     "Dex5-1 SDK Development Guide",
     "navigation",
 )
