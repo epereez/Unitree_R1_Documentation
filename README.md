@@ -3,7 +3,7 @@
 **One search box for everything about the Unitree R1 humanoid**: the official support
 site, the SDK examples, the GitHub READMEs, the source code and the GitHub issues where
 people report problems and get fixes. Use it from a local web page, the terminal, or
-**your AI assistant via MCP**. Chinese-only content can be translated to English, and
+**your AI assistant via MCP** (Claude, Codex, Cursor, VS Code). Chinese-only content can be translated to English, and
 everything runs on your own computer.
 
 > Unofficial community project. Not affiliated with Unitree Robotics. All indexed
@@ -130,7 +130,7 @@ $env:GITHUB_TOKEN = "ghp_…"
 ## Use it from your AI assistant (MCP)
 
 `r1docs mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so
-Claude, Cursor, VS Code and other MCP clients can search the R1 docs themselves. Ask
+Claude, Codex, Cursor, VS Code and other MCP clients can search the R1 docs themselves. Ask
 *"how do I back up the R1's Jetson?"* or *"write a script that makes the R1 wave using the
 Python SDK"*. The assistant searches, reads the relevant pages and SDK examples, answers,
 and cites the original URLs.
@@ -143,7 +143,8 @@ Build the index first (`r1docs update`), then add the server to your client.
 claude mcp add r1docs -- r1docs mcp
 ```
 
-**Claude Desktop**: Settings → Developer → Edit Config (`claude_desktop_config.json`):
+**Claude Desktop**: Settings → Developer → Edit Config (`claude_desktop_config.json`), then
+restart Claude Desktop:
 
 ```json
 {
@@ -152,6 +153,22 @@ claude mcp add r1docs -- r1docs mcp
   }
 }
 ```
+
+**Codex** (CLI, IDE extension and ChatGPT desktop app share one config):
+
+```bash
+codex mcp add r1docs -- r1docs mcp
+```
+
+or add this to `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on Windows):
+
+```toml
+[mcp_servers.r1docs]
+command = "r1docs"
+args = ["mcp"]
+```
+
+Check it with `codex mcp list`, or `/mcp` inside Codex.
 
 **Cursor** (`.cursor/mcp.json`, same shape as Claude Desktop) and **VS Code**
 (`.vscode/mcp.json`):
@@ -164,8 +181,11 @@ claude mcp add r1docs -- r1docs mcp
 }
 ```
 
-If the client can't find `r1docs` (common on Windows), use the full path from
-`where r1docs` (Windows) / `which r1docs` (macOS/Linux), or run it through Python:
+If the client can't find `r1docs` (common on Windows, where apps don't always see the same
+PATH as your terminal), use the full path from `where.exe r1docs` (Windows; plain `where`
+means something else in PowerShell) or `which r1docs` (macOS/Linux). In JSON, write Windows
+backslashes doubled: `"C:\\Users\\you\\…\\Scripts\\r1docs.exe"`; in Codex's TOML, use single
+quotes: `command = 'C:\Users\you\…\Scripts\r1docs.exe'`. Or run it through Python:
 `"command": "python", "args": ["-m", "r1docs", "mcp"]`.
 
 The server offers three read-only tools:
