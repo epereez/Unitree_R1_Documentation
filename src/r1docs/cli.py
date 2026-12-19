@@ -142,6 +142,12 @@ def cmd_serve(args) -> None:
     serve(searcher, host=args.host, port=args.port)
 
 
+def cmd_mcp(args) -> None:
+    from .mcp import main as mcp_main
+
+    mcp_main(Paths(args.data_dir), semantic=not args.no_semantic)
+
+
 def cmd_stats(args) -> None:
     paths = Paths(args.data_dir)
     print(f"Data folder: {paths.root}")
@@ -244,6 +250,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=8765)
     sp.set_defaults(func=cmd_serve)
+
+    sp = sub.add_parser("mcp", help="run as an MCP server so AI assistants can search the docs")
+    sp.add_argument("--no-semantic", action="store_true", help="keyword search only (faster start)")
+    sp.set_defaults(func=cmd_mcp)
 
     sp = sub.add_parser("stats", help="show what is indexed")
     sp.set_defaults(func=cmd_stats)

@@ -2,8 +2,9 @@
 
 **One search box for everything about the Unitree R1 humanoid**: the official support
 site, the SDK examples, the GitHub READMEs, the source code and the GitHub issues where
-people report problems and get fixes. Chinese-only content can be translated to English,
-and everything runs on your own computer.
+people report problems and get fixes. Use it from a local web page, the terminal, or
+**your AI assistant via MCP**. Chinese-only content can be translated to English, and
+everything runs on your own computer.
 
 > Unofficial community project. Not affiliated with Unitree Robotics. All indexed
 > content belongs to Unitree Robotics and its authors; results always link to the original.
@@ -76,6 +77,7 @@ Code files open with line numbers. **Original ↗** is always there when you nee
 | `build [--translate] [--semantic]` | clean, chunk, optionally translate and embed, and index |
 | `search QUERY [-k N] [--source …] [--mode auto/keyword/hybrid] [--json]` | search from the terminal |
 | `serve [--port 8765]` | local web UI and JSON API (`/api/search?q=`) |
+| `mcp [--no-semantic]` | MCP server for AI assistants (stdio) |
 | `stats` | what is indexed and where it is stored |
 | `download` / `pack` | fetch / create a prebuilt index zip |
 
@@ -124,6 +126,61 @@ export GITHUB_TOKEN=ghp_…
 # Windows PowerShell
 $env:GITHUB_TOKEN = "ghp_…"
 ```
+
+## Use it from your AI assistant (MCP)
+
+`r1docs mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so
+Claude, Cursor, VS Code and other MCP clients can search the R1 docs themselves. Ask
+*"how do I back up the R1's Jetson?"* or *"write a script that makes the R1 wave using the
+Python SDK"*. The assistant searches, reads the relevant pages and SDK examples, answers,
+and cites the original URLs.
+
+Build the index first (`r1docs update`), then add the server to your client.
+
+**Claude Code**
+
+```bash
+claude mcp add r1docs -- r1docs mcp
+```
+
+**Claude Desktop**: Settings → Developer → Edit Config (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "r1docs": { "command": "r1docs", "args": ["mcp"] }
+  }
+}
+```
+
+**Cursor** (`.cursor/mcp.json`, same shape as Claude Desktop) and **VS Code**
+(`.vscode/mcp.json`):
+
+```json
+{
+  "servers": {
+    "r1docs": { "type": "stdio", "command": "r1docs", "args": ["mcp"] }
+  }
+}
+```
+
+If the client can't find `r1docs` (common on Windows), use the full path from
+`where r1docs` (Windows) / `which r1docs` (macOS/Linux), or run it through Python:
+`"command": "python", "args": ["-m", "r1docs", "mcp"]`.
+
+The server offers three read-only tools:
+
+| Tool | What the assistant gets |
+|---|---|
+| `search_r1_docs(query, sources?, limit?)` | best-matching sections with full text, source URL, and IDs |
+| `read_r1_document(doc_id, section_id?)` | a whole page or source file, in parts if it's long |
+| `r1_docs_info()` | what's indexed and when it was last updated |
+
+Semantic search is used automatically if you built it (`--no-semantic` turns it off for a
+faster start). The server needs no extra packages and works with clients on either MCP
+generation: the current per-request protocol (2026-07-28) and the older `initialize`
+handshake (2024-11-05 to 2025-11-25). It has been tested with the official MCP Python
+SDK 1.x and 2.x.
 
 ## How it works
 
