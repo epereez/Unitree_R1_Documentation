@@ -155,40 +155,77 @@ def cmd_stats(args) -> None:
 
 
 def cmd_pack(args) -> None:
+    from .semantic import text_key
+
     paths = Paths(args.data_dir)
     if not paths.chunks.exists():
         sys.exit("Build the index first (r1docs build).")
     out = Path(args.output or ASSET_NAME)
-    s = Searcher.load(paths).stats()
-    manifest = {"built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "version": __version__, **s}
+    searcher = Searcher.load(paths, semantic=False)
+    stats = searcher.stats()
+    # Ship embeddings only if they were built from exactly these chunks.
+    emb_vec, emb_meta = paths.root / "embeddings.npy", paths.root / "embeddings.json"
+    model = None
+    if emb_vec.exists() and emb_meta.exists():
+        meta = json.loads(emb_meta.read_text("utf-8"))
+        if meta.get("keys") == [text_key(c) for c in searcher.chunks]:
+            model = meta.get("model")
+        else:
+            print("Note: the semantic index is out of date and was left out. "
+                  "Run `r1docs build --semantic` first to include it.")
+    stats["semantic"] = model
+    manifest = {"built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "version": __version__, **stats}
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(paths.chunks, "chunks.jsonl.gz")
-        if paths.index.exists():
-            z.write(paths.index, "index.json.gz")
-        for f in ("embeddings.npy", "embeddings.json"):
-            if (paths.root / f).exists():
-                z.write(paths.root / f, f)
+        if not paths.index.exists():
+            searcher.save(paths)
+        z.write(paths.index, "index.json.gz")
+        if model:
+            z.write(emb_vec, "embeddings.npy")
+            z.write(emb_meta, "embeddings.json")
         z.writestr("manifest.json", json.dumps(manifest, indent=2))
-    print(f"Wrote {out}")
+    size = out.stat().st_size / 1e6
+    print(f"Wrote {out} ({size:.1f} MB): {stats['documents']} documents, {stats['chunks']} sections"
+          + (f", semantic search ({model})" if model else ""))
+
+
+INDEX_TAG = "index-latest"
+MAX_DOWNLOAD = 500 * 1024 * 1024
+
+
+def index_url(repo: str, tag: str = INDEX_TAG) -> str:
+    """Direct download link of the prebuilt index (no GitHub API, no rate limit)."""
+    return f"https://github.com/{repo}/releases/download/{tag}/{ASSET_NAME}"
 
 
 def cmd_download(args) -> None:
-    paths = Paths(args.data_dir).ensure()
-    fetcher = Fetcher(delay=0)
-    repo = args.repo or config.PROJECT_REPO
-    rel = fetcher.get_json(f"https://api.github.com/repos/{repo}/releases/latest")
-    asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET_NAME), None)
-    if not asset:
-        sys.exit(f"The latest release of {repo} has no {ASSET_NAME}. Build locally with `r1docs update`.")
-    print(f"Downloading {asset['browser_download_url']} …")
+    import urllib.error
     import urllib.request
 
-    req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": config.USER_AGENT})
-    with urllib.request.urlopen(req, timeout=120, context=fetcher._ctx) as r:
-        data = r.read()
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
+    paths = Paths(args.data_dir).ensure()
+    url = args.url or index_url(args.repo or config.PROJECT_REPO, args.tag)
+    print(f"Downloading {url} …")
+    req = urllib.request.Request(url, headers={"User-Agent": config.USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=300, context=Fetcher(delay=0)._ctx) as r:
+            data = r.read(MAX_DOWNLOAD + 1)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            sys.exit("No prebuilt index has been published there yet. "
+                     "Build your own with `r1docs update`.")
+        sys.exit(f"Download failed: HTTP {e.code}")
+    except (urllib.error.URLError, OSError) as e:
+        sys.exit(f"Download failed: {e}")
+    if len(data) > MAX_DOWNLOAD:
+        sys.exit("Download is larger than expected; refusing to use it.")
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        sys.exit("The download is not a valid index archive.")
+    with z:
         if "chunks.jsonl.gz" not in z.namelist():
             sys.exit("Unexpected archive contents.")
+        # Only these four names are ever written, so the archive can't place files elsewhere.
         for name, dest in (("chunks.jsonl.gz", paths.chunks), ("index.json.gz", paths.index),
                            ("embeddings.npy", paths.root / "embeddings.npy"),
                            ("embeddings.json", paths.root / "embeddings.json")):
@@ -200,8 +237,9 @@ def cmd_download(args) -> None:
                 dest.unlink()  # would not match the new chunks
         if "manifest.json" in z.namelist():
             m = json.loads(z.read("manifest.json"))
-            print(f"Index built {m.get('built')}: {m.get('documents')} documents, {m.get('chunks')} sections")
-    print(f"Saved to {paths.chunks}. Try: r1docs serve")
+            print(f"Index built {m.get('built')}: {m.get('documents')} documents, {m.get('chunks')} sections"
+                  + (" (with semantic search)" if "embeddings.npy" in z.namelist() else ""))
+    print(f"Saved to {paths.root}. Try: r1docs serve")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -259,6 +297,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_stats)
     sp = sub.add_parser("download", help="download a prebuilt index from GitHub releases")
     sp.add_argument("--repo", help=f"owner/name (default: {config.PROJECT_REPO})")
+    sp.add_argument("--tag", default=INDEX_TAG, help=f"release tag (default: {INDEX_TAG})")
+    sp.add_argument("--url", help="download the index zip from this URL instead")
     sp.set_defaults(func=cmd_download)
     sp = sub.add_parser("pack", help="zip the index for a GitHub release")
     sp.add_argument("-o", "--output")

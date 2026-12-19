@@ -57,11 +57,15 @@ r1docs search "L2+B" --source support
 r1docs search wave hand not working --source issue
 ```
 
-Or skip the crawl and fetch the prebuilt index (when the project publishes one):
+Or skip the crawl and download the prebuilt index (a few MB, seconds instead of minutes),
+when the project has published one:
 
 ```bash
 r1docs download
 ```
+
+It includes semantic search when it was built with it; install the `[semantic]` extra
+(below) to use that part.
 
 Run `r1docs update` again any time. Only pages and files that changed are downloaded again.
 
@@ -79,7 +83,8 @@ Code files open with line numbers. **Original ↗** is always there when you nee
 | `serve [--port 8765]` | local web UI and JSON API (`/api/search?q=`) |
 | `mcp [--no-semantic]` | MCP server for AI assistants (stdio) |
 | `stats` | what is indexed and where it is stored |
-| `download` / `pack` | fetch / create a prebuilt index zip |
+| `download [--tag …] [--url …]` | download the prebuilt index (from the `index-latest` release) |
+| `pack [-o file]` | zip your index for publishing |
 
 Filters for `--source`: `support`, `github-doc`, `github-code`, `issue`.
 
@@ -91,7 +96,9 @@ r1docs build --translate
 ```
 
 This uses [Helsinki-NLP/opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en)
-offline (GPU if available). Only Chinese text is translated; code and identifiers around it are
+offline. It runs on CPU; it uses an NVIDIA GPU only if your PyTorch has CUDA support (on
+Windows, `pip` installs a CPU-only PyTorch, so install a CUDA build from
+[pytorch.org](https://pytorch.org/get-started/locally/) first if you want that). Only Chinese text is translated; code and identifiers around it are
 left untouched (`// 0 为阻尼模式` becomes `// 0 is damping mode`). Translations are cached, so
 rebuilding is fast. Without translation, Chinese queries still work, because Chinese text is
 indexed as character pairs.
@@ -205,7 +212,7 @@ SDK 1.x and 2.x.
 ## How it works
 
 ```
-collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ──► BM25F index ──► CLI / web UI
+collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ──► BM25F index ──► CLI / web UI / MCP
  support.unitree.com JSON API      clean HTML/Markdown,       title words weigh
  GitHub trees + raw files          split by heading,          3× body words,
  GitHub issue search               translate zh → en          synonyms expand queries
@@ -238,6 +245,32 @@ collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ─�
 Data lives in a per-user folder: `%LOCALAPPDATA%\r1docs` on Windows,
 `~/Library/Application Support/r1docs` on macOS, `~/.local/share/r1docs` on Linux. Override it
 with `--data-dir` or `R1DOCS_HOME`.
+
+## Publishing a prebuilt index (maintainers)
+
+`r1docs download` fetches
+`https://github.com/<owner>/<repo>/releases/download/index-latest/r1docs-index.zip`. The
+repository must be public. To publish or refresh it:
+
+```bash
+r1docs update --semantic          # add --translate if you installed that extra
+r1docs pack                       # writes r1docs-index.zip in the current folder
+```
+
+Then upload `r1docs-index.zip` to a release tagged `index-latest`:
+
+- **On github.com:** Releases → *Draft a new release* → choose tag → type `index-latest` →
+  *Create new tag* → attach `r1docs-index.zip` → untick *Set as the latest release* →
+  *Publish*. To refresh it later, edit that release, delete the old file and attach the new one.
+- **With the GitHub CLI:** `gh release create index-latest r1docs-index.zip --latest=false`
+  the first time, then `gh release upload index-latest r1docs-index.zip --clobber`.
+- **Automatically:** run the *build index* workflow (`.github/workflows/build-index.yml`) from
+  the Actions tab. It does all of the above on GitHub's servers, including translation, and
+  can be scheduled weekly.
+
+The tag stays the same, so code releases (v0.2.0, …) never interfere with downloads.
+The archive holds text from Unitree's documentation, so make sure you're comfortable
+redistributing it, ideally with Unitree's OK.
 
 ## Adding sources
 
