@@ -111,9 +111,14 @@ collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ─�
  GitHub issue search               translate zh → en          synonyms expand queries
 ```
 
-1. **Collect.** The support site is a JavaScript app. Its content comes from
-   `robot-api.unitree.com/doc?space=…&locale=…` (page tree) and `doc-cdn.unitree.com`
-   (Markdown per page). GitHub content comes from the trees API plus `raw.githubusercontent.com`.
+1. **Collect.** The support site is a JavaScript app. The text of every page is served as
+   Markdown from `doc-cdn.unitree.com`. The list of pages comes from
+   `robot-api.unitree.com`, but that API refuses non-browser clients (HTTP 567), so `r1docs`
+   ships the R1 page list in `src/r1docs/data/support_manifest.json` and uses it whenever the
+   API says no ([how to refresh it](CONTRIBUTING.md)). Re-runs use ETag / If-Modified-Since,
+   so unchanged pages cost a tiny 304 response. If a Unitree server refuses access, the tool
+   stops and keeps its cached copy instead of retrying or working around it.
+   GitHub content comes from the trees API plus `raw.githubusercontent.com`.
    Only files whose path is about the R1 (`example/r1/…`, `unitree_r1/…`) and docs that mention
    it are kept. The **R1-7A robotic arm** and the **R1 shoulder button** on controllers
    ("R1+X") are recognised and excluded.
@@ -147,8 +152,12 @@ records, plus a `*_chunks` function in `normalize.py`.
   folder to PATH.
 - **SSL certificate errors (macOS python.org builds):** run *Install Certificates.command* from
   your Python folder, or `pip install certifi`.
-- **A page is missing:** run `r1docs update`, then check `r1docs stats`. If Unitree changed
-  their API, please open an issue.
+- **"page-list API refused automated access":** expected. The bundled page list is used
+  instead; nothing to do.
+- **A support page is missing:** it was probably added after the bundled page list was made.
+  Refresh the list ([CONTRIBUTING.md](CONTRIBUTING.md)) or open an issue.
+- **"doc-cdn.unitree.com refused access":** Unitree has closed the page server to scripts too.
+  Your existing index keeps working; please open an issue.
 
 ## Development
 
@@ -157,8 +166,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Tests run offline against recorded API responses. Contributions are welcome, especially
-synonyms, new sources and ranking improvements.
+Tests run offline against recorded API responses. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

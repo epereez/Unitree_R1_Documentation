@@ -59,7 +59,7 @@ def routes():
 def collect(fetcher, existing=()):
     return support.collect(fetcher, existing, spaces_full=["R1_developer"],
                            spaces_filtered=["Teleoperation"], locales=["en", "zh"],
-                           log=lambda *_: None)
+                           manifest=MANIFEST, log=lambda *_: None)
 
 
 def test_collect_full_and_filtered_spaces():
@@ -92,3 +92,84 @@ def test_space_failure_keeps_cached_pages():
     del broken[support.tree_url("R1_developer", "en")]
     second = collect(FakeFetcher(broken), first)
     assert any(r["key"] == "R1_developer/Backup and Recovery/en" for r in second)
+
+
+# ---------------------------------------------------------------------------
+# Fallback: the page-list API refuses automated clients (HTTP 567)
+# ---------------------------------------------------------------------------
+MANIFEST = {"spaces": [
+    {"space": "R1_developer", "group": 27, "pages": [
+        [1135, "about_R1", -1, "About R1", "关于R1", "2026-11-13", "2026-11-13"],
+        [1144, "quick_start", -1, "Quick Start", "快速开始", "2026-06-30", "2026-10-02"],
+        [1250, "edu_expansion", -1, "EDU Expansion Module", "EDU拓展模块", "2026-05-27", "2026-03-30"],
+        [1564, "Backup and Recovery", 2, "Backup and Recovery", "系统备份与恢复", "2026-09-15", "2026-09-15"],
+    ]},
+    {"space": "Teleoperation", "group": 14, "pages": [
+        [900, "r1_tele", -1, "R1 Teleoperation", "R1 遥操作", "2026-08-01", "2026-08-01"],
+        [901, "g1_tele", -1, "G1 Teleoperation", "G1 遥操作", "2026-08-01", "2026-08-01"],
+    ]},
+]}
+
+
+def cdn_routes():
+    r = routes()
+    r["https://doc-cdn.unitree.com/14/900/en/14_900_en"] = fixture_text("teleop_r1.md")
+    r["https://doc-cdn.unitree.com/14/901/en/14_901_en"] = fixture_text("teleop_g1.md")
+    return r
+
+
+def collect_manifest(fetcher, existing=()):
+    return support.collect(fetcher, existing, spaces_full=["R1_developer"],
+                           spaces_filtered=["Teleoperation"], locales=["en", "zh"],
+                           manifest=MANIFEST, log=lambda *_: None)
+
+
+API = "https://robot-api.unitree.com/"
+
+
+def test_refused_api_falls_back_to_bundled_list():
+    f = FakeFetcher(cdn_routes(), refuse=[API])
+    recs = {r["key"]: r for r in collect_manifest(f) if not r.get("excluded")}
+    backup = recs["R1_developer/Backup and Recovery/en"]
+    assert "dd if=/dev/sdc" in backup["content"]
+    assert backup["breadcrumb"] == ["EDU Expansion Module"]
+    assert backup["list_source"] == "manifest"
+    assert "Teleoperation/r1_tele/en" in recs and "Teleoperation/g1_tele/en" not in recs
+    # the API was asked exactly once, then never again
+    assert sum(u.startswith(API) for u in f.calls) == 1
+
+
+def test_chinese_copy_only_fetched_when_newer():
+    f = FakeFetcher(cdn_routes(), refuse=[API])
+    keys = {r["key"] for r in collect_manifest(f)}
+    assert "R1_developer/quick_start/zh" in keys          # zh updated later than en
+    assert "R1_developer/Backup and Recovery/zh" not in keys
+    assert "https://doc-cdn.unitree.com/27/1564/zh/27_1564_zh" not in f.calls
+
+
+def test_conditional_requests_on_rerun():
+    etags = {u: '"v1"' for u in cdn_routes() if u.startswith("https://doc-cdn")}
+    first = collect_manifest(FakeFetcher(cdn_routes(), refuse=[API], etags=etags))
+    f = FakeFetcher(cdn_routes(), refuse=[API], etags=etags)
+    second = {r["key"]: r for r in collect_manifest(f, first)}
+    assert f.not_modified >= 4                            # pages answered 304
+    assert "dd if=/dev/sdc" in second["R1_developer/Backup and Recovery/en"]["content"]
+
+
+def test_cdn_refusal_stops_and_keeps_cache():
+    first = collect_manifest(FakeFetcher(cdn_routes(), refuse=[API]))
+    f = FakeFetcher(cdn_routes(), refuse=[API, "https://doc-cdn.unitree.com/"])
+    second = {r["key"]: r for r in collect_manifest(f, first)}
+    cdn_calls = [u for u in f.calls if u.startswith("https://doc-cdn")]
+    assert len(cdn_calls) == 1                            # stopped at the first refusal
+    assert "dd if=/dev/sdc" in second["R1_developer/Backup and Recovery/en"]["content"]
+
+
+def test_bundled_manifest_is_valid():
+    m = support.load_manifest()
+    spaces = {s["space"] for s in m["spaces"]}
+    assert "R1_developer" in spaces and "R1-A_developer" in spaces
+    tree = support.manifest_tree("R1_developer", "en")
+    backup = next(t for t in tree if t["node"]["path"] == "Backup and Recovery")
+    assert backup["parents"] == ["EDU Expansion Module"]
+    assert backup["node"]["url"] == "https://doc-cdn.unitree.com/27/1564/en/27_1564_en"

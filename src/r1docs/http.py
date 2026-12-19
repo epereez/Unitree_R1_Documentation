@@ -1,4 +1,5 @@
-"""Tiny HTTP client on top of urllib: retries, backoff, per-host politeness."""
+"""Tiny HTTP client on top of urllib: retries, backoff, conditional requests,
+per-host politeness, and a clear stop when a server refuses access."""
 from __future__ import annotations
 
 import json
@@ -6,10 +7,15 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from typing import Dict, Optional
 from urllib.parse import urlparse
 
 from . import config
+
+RETRY_STATUS = {500, 502, 503, 504}
+# 567 is what Unitree's firewall answers when it rejects automated clients.
+REFUSED_STATUS = {401, 403, 451, 567}
 
 
 class HTTPError(Exception):
@@ -22,6 +28,18 @@ class HTTPError(Exception):
 
 class RateLimited(HTTPError):
     """GitHub API rate limit reached."""
+
+
+class Refused(HTTPError):
+    """The server refuses this client. Never retried, never worked around."""
+
+
+@dataclass
+class Response:
+    status: int            # 200, or 304 when a conditional request found no change
+    text: str
+    etag: str = ""
+    last_modified: str = ""
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -53,19 +71,17 @@ class Fetcher:
                 time.sleep(self.delay - gap)
         self._last[host] = time.monotonic()
 
-    def get_text(self, url: str, headers: Optional[Dict[str, str]] = None) -> str:
+    def get(self, url: str, etag: str = "", last_modified: str = "") -> Response:
         host = urlparse(url).netloc
         hdrs = {"User-Agent": config.USER_AGENT}
         if self.github_token and host in ("api.github.com", "raw.githubusercontent.com"):
             hdrs["Authorization"] = "Bearer " + self.github_token
         if host == "api.github.com":
             hdrs["Accept"] = "application/vnd.github+json"
-        if host.endswith("unitree.com"):
-            # Same headers the support site's own requests carry.
-            hdrs["Referer"] = "https://support.unitree.com/"
-            hdrs["Origin"] = "https://support.unitree.com"
-        if headers:
-            hdrs.update(headers)
+        if etag:
+            hdrs["If-None-Match"] = etag
+        if last_modified:
+            hdrs["If-Modified-Since"] = last_modified
 
         err: Optional[Exception] = None
         for attempt in range(self.retries + 1):
@@ -73,20 +89,28 @@ class Fetcher:
             req = urllib.request.Request(url, headers=hdrs)
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx) as r:
-                    return r.read().decode("utf-8", errors="replace")
+                    return Response(r.status, r.read().decode("utf-8", errors="replace"),
+                                    r.headers.get("ETag", ""), r.headers.get("Last-Modified", ""))
             except urllib.error.HTTPError as e:
+                if e.code == 304:
+                    return Response(304, "", etag, last_modified)
                 body = e.read().decode("utf-8", errors="replace")[:500]
                 if host == "api.github.com" and e.code in (403, 429) and (
                     "rate limit" in body.lower() or e.headers.get("X-RateLimit-Remaining") == "0"
                 ):
                     raise RateLimited(url, e.code, body) from None
-                if e.code < 500 and e.code != 429:
+                if e.code in REFUSED_STATUS:
+                    raise Refused(url, e.code, body) from None
+                if e.code not in RETRY_STATUS and e.code != 429:
                     raise HTTPError(url, e.code, body) from None
                 err = HTTPError(url, e.code, body)
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
                 err = e
             time.sleep(min(2 ** attempt, 10))
         raise err if err else RuntimeError(url)
+
+    def get_text(self, url: str) -> str:
+        return self.get(url).text
 
     def get_json(self, url: str):
         return json.loads(self.get_text(url))

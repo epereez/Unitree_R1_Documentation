@@ -37,7 +37,7 @@ Issues = "https://github.com/epereez/Unitree_R1_Documentation/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-r1docs = ["web/*.html"]
+r1docs = ["web/*.html", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
