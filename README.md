@@ -1,0 +1,165 @@
+# Unitree R1 Documentation Search
+
+**One search box for everything about the Unitree R1 humanoid**: the official support
+site, the SDK examples, the GitHub READMEs, the source code and the GitHub issues where
+people report problems and get fixes. Chinese-only content can be translated to English,
+and everything runs on your own computer.
+
+> Unofficial community project. Not affiliated with Unitree Robotics. All indexed
+> content belongs to Unitree Robotics and its authors; results always link to the original.
+
+```
+$ r1docs search how do I backup the jetson
+
+1. Backup and Recovery  [support]
+   EDU Expansion Module > Backup and Recovery > … > System Recovery
+   https://support.unitree.com/home/en/R1_developer/Backup%20and%20Recovery
+     After the system backup is complete, you will need to restore it, which is the
+     reverse process of the procedure above. bash # nx.img.bz2 is the image name …
+
+2. Backup and Recovery  [support]
+   EDU Expansion Module > Backup and Recovery > … > System Backup
+   …
+```
+
+## Why
+
+R1 information is spread across:
+
+- three doc spaces on support.unitree.com (R1, R1-A, R1-A-D), plus R1 pages inside shared ones
+  (teleoperation, RL, dexterous hands),
+- a dozen GitHub repositories (`unitree_sdk2`, `unitree_sdk2_python`, `unitree_rl_mjlab`,
+  `xr_teleoperate`, `unitree_mujoco`, …),
+- GitHub issues, where many of the real answers are,
+- Chinese pages that are sometimes newer than the English ones.
+
+The support site's own search only matches article titles. This tool searches the full text of
+all of it.
+
+## Install
+
+Python 3.9 or newer, on Windows, macOS or Linux. The core has **no dependencies**.
+
+```bash
+pip install git+https://github.com/epereez/Unitree_R1_Documentation
+```
+
+(`pipx install git+https://…` works too and keeps it isolated.)
+
+## Use
+
+```bash
+r1docs update            # download everything and build the index (a few minutes)
+r1docs serve             # open http://localhost:8765 in your browser
+r1docs search arm sdk dds example
+r1docs search "L2+B" --source support
+r1docs search wave hand not working --source issue
+```
+
+Or skip the crawl and fetch the prebuilt index (when the project publishes one):
+
+```bash
+r1docs download
+```
+
+Run `r1docs update` again any time. Only pages and files that changed are downloaded again.
+
+| Command | What it does |
+|---|---|
+| `update` | `collect` + `build` |
+| `collect [--sources support,github,issues] [--all-repos]` | download or refresh raw documents |
+| `build [--translate]` | clean, chunk, optionally translate, and index |
+| `search QUERY [-k N] [--source …] [--json]` | search from the terminal |
+| `serve [--port 8765]` | local web UI and JSON API (`/api/search?q=`) |
+| `stats` | what is indexed and where it is stored |
+| `download` / `pack` | fetch / create a prebuilt index zip |
+
+Filters for `--source`: `support`, `github-doc`, `github-code`, `issue`.
+
+### Chinese → English translation (optional)
+
+```bash
+pip install "unitree-r1-docs[translate] @ git+https://github.com/epereez/Unitree_R1_Documentation"
+r1docs build --translate
+```
+
+This uses [Helsinki-NLP/opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en)
+offline (GPU if available). Only Chinese text is translated; code and identifiers around it are
+left untouched (`// 0 为阻尼模式` becomes `// 0 is damping mode`). Translations are cached, so
+rebuilding is fast. Without translation, Chinese queries still work, because Chinese text is
+indexed as character pairs.
+
+### GitHub rate limits
+
+Without a token, GitHub allows 60 API calls per hour. That is enough for the default set of
+repositories, but not for `--all-repos` or for many issue comments. A token
+(no scopes needed) raises the limit to 5,000:
+
+```bash
+# macOS / Linux
+export GITHUB_TOKEN=ghp_…
+# Windows PowerShell
+$env:GITHUB_TOKEN = "ghp_…"
+```
+
+## How it works
+
+```
+collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ──► BM25F index ──► CLI / web UI
+ support.unitree.com JSON API      clean HTML/Markdown,       title words weigh
+ GitHub trees + raw files          split by heading,          3× body words,
+ GitHub issue search               translate zh → en          synonyms expand queries
+```
+
+1. **Collect.** The support site is a JavaScript app. Its content comes from
+   `robot-api.unitree.com/doc?space=…&locale=…` (page tree) and `doc-cdn.unitree.com`
+   (Markdown per page). GitHub content comes from the trees API plus `raw.githubusercontent.com`.
+   Only files whose path is about the R1 (`example/r1/…`, `unitree_r1/…`) and docs that mention
+   it are kept. The **R1-7A robotic arm** and the **R1 shoulder button** on controllers
+   ("R1+X") are recognised and excluded.
+2. **Normalize.** Inline `<style>` blocks, `!!! note` admonitions, HTML tables and images are
+   turned into plain text. Pages are split at headings (shell comments inside code blocks
+   aren't mistaken for headings) and every chunk keeps its breadcrumb, for example
+   `EDU Expansion Module > Backup and Recovery > System Backup`. A Chinese page is indexed
+   alongside the English one when it was updated later.
+3. **Index.** [BM25](https://en.wikipedia.org/wiki/Okapi_BM25) is TF-IDF with saturation
+   and length normalisation. "F" means words in titles and headings count 3× more. The
+   tokenizer keeps robotics tokens intact: `R1`, `Dex3-1`, `192.168.123.164`, `L2+B`,
+   `rt/lowcmd`, `0x200`. It also splits code identifiers (`r1_loco_client` → `r1 loco client`).
+   Queries are expanded with R1 synonyms (`jetson` ≈ `orin`/`backpack`/`docking`,
+   `backup` ≈ `image`/`dd`/`restore`) at reduced weight. Edit `src/r1docs/synonyms.py` to add
+   more.
+
+Data lives in a per-user folder: `%LOCALAPPDATA%\r1docs` on Windows,
+`~/Library/Application Support/r1docs` on macOS, `~/.local/share/r1docs` on Linux. Override it
+with `--data-dir` or `R1DOCS_HOME`.
+
+## Adding sources
+
+Everything to crawl is listed in [`src/r1docs/config.py`](src/r1docs/config.py):
+doc spaces (`SUPPORT_SPACES_FULL`, `SUPPORT_SPACES_FILTERED`) and repositories
+(`GITHUB_REPOS`). A new kind of source is a module in `src/r1docs/collectors/` that returns
+records, plus a `*_chunks` function in `normalize.py`.
+
+## Troubleshooting
+
+- **`r1docs` not found (Windows):** use `python -m r1docs …`, or add Python's `Scripts`
+  folder to PATH.
+- **SSL certificate errors (macOS python.org builds):** run *Install Certificates.command* from
+  your Python folder, or `pip install certifi`.
+- **A page is missing:** run `r1docs update`, then check `r1docs stats`. If Unitree changed
+  their API, please open an issue.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+Tests run offline against recorded API responses. Contributions are welcome, especially
+synonyms, new sources and ranking improvements.
+
+## License
+
+MIT for the code (see [LICENSE](LICENSE)). Indexed content remains Unitree's.

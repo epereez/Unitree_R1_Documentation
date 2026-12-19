@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.idea/
+.vscode/
+.DS_Store
+
+# local data, if R1DOCS_HOME points inside the repo
+r1data/
+*.jsonl
+*.jsonl.gz
+*.json.gz
+r1docs-index.zip

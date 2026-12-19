@@ -1,0 +1,92 @@
+"""Tiny HTTP client on top of urllib: retries, backoff, per-host politeness."""
+from __future__ import annotations
+
+import json
+import ssl
+import time
+import urllib.error
+import urllib.request
+from typing import Dict, Optional
+from urllib.parse import urlparse
+
+from . import config
+
+
+class HTTPError(Exception):
+    def __init__(self, url: str, status: int, body: str = ""):
+        super().__init__(f"HTTP {status} for {url}")
+        self.url = url
+        self.status = status
+        self.body = body
+
+
+class RateLimited(HTTPError):
+    """GitHub API rate limit reached."""
+
+
+def _ssl_context() -> ssl.SSLContext:
+    # Some Python installs (notably python.org builds on macOS) ship without
+    # CA certificates. Use certifi when it is available.
+    try:
+        import certifi  # type: ignore
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+class Fetcher:
+    def __init__(self, delay: float = config.REQUEST_DELAY, retries: int = 3,
+                 timeout: float = 30.0, github_token: Optional[str] = None):
+        self.delay = delay
+        self.retries = retries
+        self.timeout = timeout
+        self.github_token = github_token
+        self._last: Dict[str, float] = {}
+        self._ctx = _ssl_context()
+
+    def _wait(self, host: str) -> None:
+        last = self._last.get(host)
+        if last is not None:
+            gap = time.monotonic() - last
+            if gap < self.delay:
+                time.sleep(self.delay - gap)
+        self._last[host] = time.monotonic()
+
+    def get_text(self, url: str, headers: Optional[Dict[str, str]] = None) -> str:
+        host = urlparse(url).netloc
+        hdrs = {"User-Agent": config.USER_AGENT}
+        if self.github_token and host in ("api.github.com", "raw.githubusercontent.com"):
+            hdrs["Authorization"] = "Bearer " + self.github_token
+        if host == "api.github.com":
+            hdrs["Accept"] = "application/vnd.github+json"
+        if host.endswith("unitree.com"):
+            # Same headers the support site's own requests carry.
+            hdrs["Referer"] = "https://support.unitree.com/"
+            hdrs["Origin"] = "https://support.unitree.com"
+        if headers:
+            hdrs.update(headers)
+
+        err: Optional[Exception] = None
+        for attempt in range(self.retries + 1):
+            self._wait(host)
+            req = urllib.request.Request(url, headers=hdrs)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx) as r:
+                    return r.read().decode("utf-8", errors="replace")
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", errors="replace")[:500]
+                if host == "api.github.com" and e.code in (403, 429) and (
+                    "rate limit" in body.lower() or e.headers.get("X-RateLimit-Remaining") == "0"
+                ):
+                    raise RateLimited(url, e.code, body) from None
+                if e.code < 500 and e.code != 429:
+                    raise HTTPError(url, e.code, body) from None
+                err = HTTPError(url, e.code, body)
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                err = e
+            time.sleep(min(2 ** attempt, 10))
+        raise err if err else RuntimeError(url)
+
+    def get_json(self, url: str):
+        return json.loads(self.get_text(url))

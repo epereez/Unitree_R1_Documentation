@@ -1,0 +1,237 @@
+"""Command line interface:  r1docs <command> [options]"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import sys
+import textwrap
+import time
+import zipfile
+from pathlib import Path
+from typing import List, Optional
+
+from . import __version__, config
+from .collectors import github as gh
+from .collectors import support
+from .config import Paths
+from .http import Fetcher
+from .normalize import build_chunks
+from .search import NoIndex, Searcher
+from .store import read_jsonl, write_jsonl
+
+SOURCES = ("support", "github", "issues")
+ASSET_NAME = "r1docs-index.zip"
+
+
+def _fetcher(args) -> Fetcher:
+    token = getattr(args, "github_token", None) or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    return Fetcher(delay=args.delay, github_token=token)
+
+
+def cmd_collect(args) -> None:
+    paths = Paths(args.data_dir).ensure()
+    fetcher = _fetcher(args)
+    wanted = args.sources.split(",") if args.sources else list(SOURCES)
+    if "support" in wanted:
+        print("Collecting support.unitree.com …")
+        recs = support.collect(fetcher, read_jsonl(paths.support))
+        write_jsonl(paths.support, recs)
+    if "github" in wanted:
+        print("Collecting GitHub repositories …")
+        repos = None
+        if args.all_repos:
+            repos = gh.list_org_repos(fetcher)
+            print(f"  {len(repos)} repositories in {config.GITHUB_ORG}")
+        recs = gh.collect_repos(fetcher, read_jsonl(paths.github), repos=repos)
+        write_jsonl(paths.github, recs)
+    if "issues" in wanted:
+        print("Collecting GitHub issues …")
+        recs = gh.collect_issues(fetcher, read_jsonl(paths.issues), with_comments=not args.no_comments)
+        write_jsonl(paths.issues, recs)
+
+
+def cmd_build(args) -> None:
+    paths = Paths(args.data_dir).ensure()
+    chunks = build_chunks(read_jsonl(paths.support), read_jsonl(paths.github), read_jsonl(paths.issues))
+    if not chunks:
+        sys.exit("Nothing to index yet. Run `r1docs collect` first.")
+    if args.translate:
+        from .translate import TranslationCache, marian_backend, translate_chunks
+
+        print("Translating Chinese text to English …")
+        n = translate_chunks(chunks, marian_backend(), TranslationCache(paths.translations))
+        print(f"  {n} chunks translated")
+    else:
+        from .translate import TranslationCache, translate_chunks
+
+        # Reuse earlier translations for free even without the backend installed.
+        cache = TranslationCache(paths.translations)
+        if cache.data:
+            translate_chunks(chunks, None, cache, log=lambda *_: None)
+    write_jsonl(paths.chunks, chunks)
+    searcher = Searcher(chunks)
+    searcher.save(paths)
+    s = searcher.stats()
+    print(f"Index ready: {s['documents']} documents, {s['chunks']} sections "
+          f"({', '.join(f'{k}: {v}' for k, v in sorted(s['by_source'].items()))})")
+    print(f"Saved to {paths.chunks}")
+
+
+def cmd_update(args) -> None:
+    cmd_collect(args)
+    cmd_build(args)
+
+
+def _load(args) -> Searcher:
+    try:
+        return Searcher.load(Paths(args.data_dir))
+    except NoIndex as e:
+        sys.exit(str(e))
+
+
+def cmd_search(args) -> None:
+    searcher = _load(args)
+    query = " ".join(args.query)
+    sources = args.source.split(",") if args.source else None
+    results = searcher.search(query, k=args.k, sources=sources)
+    if args.json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+        return
+    if not results:
+        print("No results.")
+        return
+    width = 100
+    for i, r in enumerate(results, 1):
+        tags = [r["source"]]
+        if r["lang"] == "zh":
+            tags.append("translated" if r["translated"] else "Chinese")
+        print(f"\n{i}. {r['title']}  [{', '.join(tags)}]")
+        print(f"   {r['section']}")
+        print(f"   {r['url']}")
+        snippet = " ".join(r["snippet"].replace("```", " ").split())
+        for line in textwrap.wrap(snippet, width - 6)[:4]:
+            print("     " + line)
+
+
+def cmd_serve(args) -> None:
+    from .server import serve
+
+    searcher = _load(args)
+    serve(searcher, host=args.host, port=args.port)
+
+
+def cmd_stats(args) -> None:
+    paths = Paths(args.data_dir)
+    print(f"Data folder: {paths.root}")
+    print(json.dumps(_load(args).stats(), indent=2))
+
+
+def cmd_pack(args) -> None:
+    paths = Paths(args.data_dir)
+    if not paths.chunks.exists():
+        sys.exit("Build the index first (r1docs build).")
+    out = Path(args.output or ASSET_NAME)
+    s = Searcher.load(paths).stats()
+    manifest = {"built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "version": __version__, **s}
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(paths.chunks, "chunks.jsonl.gz")
+        if paths.index.exists():
+            z.write(paths.index, "index.json.gz")
+        z.writestr("manifest.json", json.dumps(manifest, indent=2))
+    print(f"Wrote {out}")
+
+
+def cmd_download(args) -> None:
+    paths = Paths(args.data_dir).ensure()
+    fetcher = Fetcher(delay=0)
+    repo = args.repo or config.PROJECT_REPO
+    rel = fetcher.get_json(f"https://api.github.com/repos/{repo}/releases/latest")
+    asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET_NAME), None)
+    if not asset:
+        sys.exit(f"The latest release of {repo} has no {ASSET_NAME}. Build locally with `r1docs update`.")
+    print(f"Downloading {asset['browser_download_url']} …")
+    import urllib.request
+
+    req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": config.USER_AGENT})
+    with urllib.request.urlopen(req, timeout=120, context=fetcher._ctx) as r:
+        data = r.read()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        if "chunks.jsonl.gz" not in z.namelist():
+            sys.exit("Unexpected archive contents.")
+        for name, dest in (("chunks.jsonl.gz", paths.chunks), ("index.json.gz", paths.index)):
+            if name in z.namelist():
+                tmp = dest.with_name(dest.name + ".download.tmp")
+                tmp.write_bytes(z.read(name))
+                os.replace(tmp, dest)
+            elif dest.exists() and name == "index.json.gz":
+                dest.unlink()  # old index would not match the new chunks
+        if "manifest.json" in z.namelist():
+            m = json.loads(z.read("manifest.json"))
+            print(f"Index built {m.get('built')}: {m.get('documents')} documents, {m.get('chunks')} sections")
+    print(f"Saved to {paths.chunks}. Try: r1docs serve")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="r1docs", description="Search everything about the Unitree R1.")
+    p.add_argument("--version", action="version", version=f"r1docs {__version__}")
+    p.add_argument("--data-dir", type=Path, default=None,
+                   help=f"where data is kept (default: {config.default_data_dir()}; or set R1DOCS_HOME)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def net(sp):
+        sp.add_argument("--sources", help="comma list of: support,github,issues (default: all)")
+        sp.add_argument("--all-repos", action="store_true",
+                        help="scan every unitreerobotics repository, not just the known R1 ones")
+        sp.add_argument("--no-comments", action="store_true", help="skip issue comments (saves API calls)")
+        sp.add_argument("--github-token", help="GitHub token (or set GITHUB_TOKEN)")
+        sp.add_argument("--delay", type=float, default=config.REQUEST_DELAY,
+                        help="seconds between requests to the same host")
+
+    def build_opts(sp):
+        sp.add_argument("--translate", action="store_true",
+                        help='translate Chinese to English (needs: pip install "unitree-r1-docs[translate]")')
+
+    sp = sub.add_parser("update", help="collect everything and rebuild the index")
+    net(sp); build_opts(sp); sp.set_defaults(func=cmd_update)
+    sp = sub.add_parser("collect", help="download / refresh raw documents")
+    net(sp); sp.set_defaults(func=cmd_collect)
+    sp = sub.add_parser("build", help="clean, chunk (and translate) into the search index")
+    build_opts(sp); sp.set_defaults(func=cmd_build)
+
+    sp = sub.add_parser("search", help="search from the terminal")
+    sp.add_argument("query", nargs="+")
+    sp.add_argument("-k", type=int, default=8, help="number of results")
+    sp.add_argument("--source", help="filter: support,github-doc,github-code,issue")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_search)
+
+    sp = sub.add_parser("serve", help="open the web search page")
+    sp.add_argument("--host", default="127.0.0.1")
+    sp.add_argument("--port", type=int, default=8765)
+    sp.set_defaults(func=cmd_serve)
+
+    sp = sub.add_parser("stats", help="show what is indexed")
+    sp.set_defaults(func=cmd_stats)
+    sp = sub.add_parser("download", help="download a prebuilt index from GitHub releases")
+    sp.add_argument("--repo", help=f"owner/name (default: {config.PROJECT_REPO})")
+    sp.set_defaults(func=cmd_download)
+    sp = sub.add_parser("pack", help="zip the index for a GitHub release")
+    sp.add_argument("-o", "--output")
+    sp.set_defaults(func=cmd_pack)
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles
+        except Exception:
+            pass
+    args = build_parser().parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

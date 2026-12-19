@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unitree-r1-docs"
+version = "0.1.0"
+description = "Unofficial offline search engine for everything about the Unitree R1 humanoid: support docs, SDK code, GitHub READMEs and issues."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["unitree", "r1", "humanoid", "robotics", "search", "bm25", "documentation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Indexing",
+]
+# The core has no dependencies on purpose: it must install anywhere,
+# including the robot's own Jetson.
+dependencies = []
+
+[project.optional-dependencies]
+# Offline Chinese -> English translation (MarianMT). Pulls in PyTorch.
+translate = ["transformers>=4.30", "sentencepiece", "sacremoses", "torch"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+r1docs = "r1docs.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/epereez/Unitree_R1_Documentation"
+Issues = "https://github.com/epereez/Unitree_R1_Documentation/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+r1docs = ["web/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

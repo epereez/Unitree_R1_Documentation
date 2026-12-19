@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unitree R1 docs search</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66;
+    --line: #e4e3de; --accent: #0b6e4f; --mark: #ffe58a; --chip: #efeee9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --panel: #1d1d1b; --text: #ecebe6; --muted: #9b9a94;
+            --line: #2e2e2b; --accent: #4fc79b; --mark: #6b5a12; --chip: #262624; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+  form { display: flex; gap: 8px; }
+  input[type=search] { flex: 1; font-size: 17px; padding: 12px 14px; border-radius: 10px;
+         border: 1px solid var(--line); background: var(--panel); color: var(--text); outline: none; }
+  input[type=search]:focus { border-color: var(--accent); }
+  button { font-size: 15px; padding: 0 18px; border-radius: 10px; border: 0;
+           background: var(--accent); color: #fff; cursor: pointer; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+  .filters label { background: var(--chip); border: 1px solid var(--line); border-radius: 999px;
+                   padding: 3px 11px; font-size: 13px; cursor: pointer; user-select: none; }
+  .filters input { margin: 0 5px 0 0; vertical-align: -1px; }
+  #meta { color: var(--muted); font-size: 13px; margin: 10px 0 18px; min-height: 18px; }
+  .result { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+            padding: 14px 16px; margin-bottom: 12px; }
+  .result a.title { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 16px; }
+  .result a.title:hover { text-decoration: underline; }
+  .crumbs { color: var(--muted); font-size: 12.5px; margin: 2px 0 8px; word-break: break-word; }
+  .snippet { white-space: pre-wrap; font-size: 14px; margin: 0; word-break: break-word; }
+  .snippet.code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+           background: var(--chip); border: 1px solid var(--line); color: var(--muted);
+           margin-left: 6px; vertical-align: 2px; }
+  .examples { color: var(--muted); font-size: 13px; }
+  .examples a { color: var(--accent); cursor: pointer; margin-right: 10px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unitree R1 docs search</h1>
+  <p class="sub">Support site, SDK code, GitHub READMEs and issues in one place. Unofficial.</p>
+  <form id="f">
+    <input type="search" id="q" placeholder="e.g. backup the jetson, arm sdk dds example, L2+B" autofocus autocomplete="off">
+    <button type="submit">Search</button>
+  </form>
+  <div class="filters" id="filters">
+    <label><input type="checkbox" value="support" checked>Support site</label>
+    <label><input type="checkbox" value="github-doc" checked>GitHub docs</label>
+    <label><input type="checkbox" value="github-code" checked>Code</label>
+    <label><input type="checkbox" value="issue" checked>Issues</label>
+  </div>
+  <div id="meta"></div>
+  <div id="results">
+    <p class="examples">Try:
+      <a>backup and recovery</a><a>R1 loco client python</a><a>dex3 hand dds</a><a>development computing unit IP</a><a>damping mode</a>
+    </p>
+  </div>
+  <footer id="stats"></footer>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const LABEL = {"support": "support site", "github-doc": "GitHub doc", "github-code": "code", "issue": "issue"};
+
+function highlight(el, text, terms) {
+  const keys = terms.filter(t => t.length > 1).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!keys.length) { el.textContent = text; return; }
+  const re = new RegExp("(" + keys.join("|") + ")", "gi");
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    el.append(document.createTextNode(text.slice(last, m.index)));
+    const mk = document.createElement("mark"); mk.textContent = m[0]; el.append(mk);
+    last = m.index + m[0].length;
+  }
+  el.append(document.createTextNode(text.slice(last)));
+}
+
+function badge(text) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; return b; }
+
+async function run(q) {
+  const sources = [...document.querySelectorAll("#filters input:checked")].map(i => i.value);
+  if (!q.trim()) return;
+  history.replaceState(null, "", "?q=" + encodeURIComponent(q));
+  const t0 = performance.now();
+  const r = await fetch("/api/search?k=20&q=" + encodeURIComponent(q) + "&source=" + sources.join(","));
+  const data = await r.json();
+  const box = $("#results"); box.replaceChildren();
+  $("#meta").textContent = `${data.results.length} results in ${Math.round(performance.now() - t0)} ms`;
+  if (!data.results.length) { box.textContent = "No results. Try other words, or fewer of them."; return; }
+  for (const res of data.results) {
+    const d = document.createElement("div"); d.className = "result";
+    const a = document.createElement("a"); a.className = "title"; a.href = res.url; a.target = "_blank";
+    a.rel = "noopener"; a.textContent = res.title; d.append(a);
+    d.append(badge(LABEL[res.source] || res.source));
+    if (res.lang === "zh") d.append(badge(res.translated ? "translated from Chinese" : "Chinese"));
+    if (res.newer_than_en) d.append(badge("newer than the English page"));
+    const c = document.createElement("div"); c.className = "crumbs";
+    c.textContent = res.section + (res.updated ? "  ·  " + res.updated : ""); d.append(c);
+    const p = document.createElement("p"); p.className = "snippet" + (res.source === "github-code" ? " code" : "");
+    highlight(p, res.snippet.replace(/^\s*(```|~~~)\w*\s*$/gm, "").replace(/\n{3,}/g, "\n\n"), res.terms); d.append(p);
+    box.append(d);
+  }
+}
+
+$("#f").addEventListener("submit", (e) => { e.preventDefault(); run($("#q").value); });
+$("#filters").addEventListener("change", () => run($("#q").value));
+document.querySelectorAll(".examples a").forEach(a => a.addEventListener("click", () => { $("#q").value = a.textContent; run(a.textContent); }));
+const initial = new URLSearchParams(location.search).get("q");
+if (initial) { $("#q").value = initial; run(initial); }
+fetch("/api/stats").then(r => r.json()).then(s => {
+  $("#stats").textContent = `${s.documents} documents · ${s.chunks} sections indexed. Content belongs to Unitree Robotics; always check the linked original.`;
+});
+</script>
+</body>
+</html>
