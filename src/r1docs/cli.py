@@ -73,6 +73,24 @@ def cmd_build(args) -> None:
     write_jsonl(paths.chunks, chunks)
     searcher = Searcher(chunks)
     searcher.save(paths)
+    if args.semantic:
+        from .semantic import FastEmbedder, Unavailable, build
+
+        print("Building the semantic index …")
+        try:
+            searcher.semantic = build(chunks, paths.root, FastEmbedder(args.embed_model))
+        except Unavailable as e:
+            sys.exit(str(e))
+    else:
+        from .semantic import SemanticIndex, Unavailable
+
+        if SemanticIndex.files(paths.root)[0].exists():
+            try:
+                stale = SemanticIndex.load(paths.root, chunks) is None
+            except Unavailable:
+                stale = False
+            if stale:
+                print("Note: the semantic index no longer matches; rebuild with `r1docs build --semantic`.")
     s = searcher.stats()
     print(f"Index ready: {s['documents']} documents, {s['chunks']} sections "
           f"({', '.join(f'{k}: {v}' for k, v in sorted(s['by_source'].items()))})")
@@ -86,7 +104,7 @@ def cmd_update(args) -> None:
 
 def _load(args) -> Searcher:
     try:
-        return Searcher.load(Paths(args.data_dir))
+        return Searcher.load(Paths(args.data_dir), log=lambda m: print(m, file=sys.stderr))
     except NoIndex as e:
         sys.exit(str(e))
 
@@ -95,7 +113,7 @@ def cmd_search(args) -> None:
     searcher = _load(args)
     query = " ".join(args.query)
     sources = args.source.split(",") if args.source else None
-    results = searcher.search(query, k=args.k, sources=sources)
+    results = searcher.search(query, k=args.k, sources=sources, mode=args.mode)
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
         return
@@ -105,6 +123,8 @@ def cmd_search(args) -> None:
     width = 100
     for i, r in enumerate(results, 1):
         tags = [r["source"]]
+        if r.get("match") == "meaning":
+            tags.append("matched by meaning")
         if r["lang"] == "zh":
             tags.append("translated" if r["translated"] else "Chinese")
         print(f"\n{i}. {r['title']}  [{', '.join(tags)}]")
@@ -139,6 +159,9 @@ def cmd_pack(args) -> None:
         z.write(paths.chunks, "chunks.jsonl.gz")
         if paths.index.exists():
             z.write(paths.index, "index.json.gz")
+        for f in ("embeddings.npy", "embeddings.json"):
+            if (paths.root / f).exists():
+                z.write(paths.root / f, f)
         z.writestr("manifest.json", json.dumps(manifest, indent=2))
     print(f"Wrote {out}")
 
@@ -160,13 +183,15 @@ def cmd_download(args) -> None:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         if "chunks.jsonl.gz" not in z.namelist():
             sys.exit("Unexpected archive contents.")
-        for name, dest in (("chunks.jsonl.gz", paths.chunks), ("index.json.gz", paths.index)):
+        for name, dest in (("chunks.jsonl.gz", paths.chunks), ("index.json.gz", paths.index),
+                           ("embeddings.npy", paths.root / "embeddings.npy"),
+                           ("embeddings.json", paths.root / "embeddings.json")):
             if name in z.namelist():
                 tmp = dest.with_name(dest.name + ".download.tmp")
                 tmp.write_bytes(z.read(name))
                 os.replace(tmp, dest)
-            elif dest.exists() and name == "index.json.gz":
-                dest.unlink()  # old index would not match the new chunks
+            elif dest.exists() and name != "chunks.jsonl.gz":
+                dest.unlink()  # would not match the new chunks
         if "manifest.json" in z.namelist():
             m = json.loads(z.read("manifest.json"))
             print(f"Index built {m.get('built')}: {m.get('documents')} documents, {m.get('chunks')} sections")
@@ -192,6 +217,12 @@ def build_parser() -> argparse.ArgumentParser:
     def build_opts(sp):
         sp.add_argument("--translate", action="store_true",
                         help='translate Chinese to English (needs: pip install "unitree-r1-docs[translate]")')
+        sp.add_argument("--semantic", action="store_true",
+                        help='also build embeddings for meaning-based search '
+                             '(needs: pip install "unitree-r1-docs[semantic]")')
+        sp.add_argument("--embed-model", default="BAAI/bge-small-en-v1.5",
+                        help="fastembed model for --semantic (multilingual option: "
+                             "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)")
 
     sp = sub.add_parser("update", help="collect everything and rebuild the index")
     net(sp); build_opts(sp); sp.set_defaults(func=cmd_update)
@@ -205,6 +236,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("-k", type=int, default=8, help="number of results")
     sp.add_argument("--source", help="filter: support,github-doc,github-code,issue")
     sp.add_argument("--json", action="store_true")
+    sp.add_argument("--mode", choices=("auto", "keyword", "hybrid"), default="auto",
+                    help="auto = hybrid when a semantic index exists, else keyword")
     sp.set_defaults(func=cmd_search)
 
     sp = sub.add_parser("serve", help="open the web search page")

@@ -7,118 +7,364 @@
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66;
-    --line: #e4e3de; --accent: #0b6e4f; --mark: #ffe58a; --chip: #efeee9;
+    --line: #e4e3de; --accent: #0b6e4f; --accent-soft: #e3f2ec; --mark: #ffe58a;
+    --chip: #efeee9; --code: #f3f2ee; --hit: #fff8db;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #141413; --panel: #1d1d1b; --text: #ecebe6; --muted: #9b9a94;
-            --line: #2e2e2b; --accent: #4fc79b; --mark: #6b5a12; --chip: #262624; }
+            --line: #2e2e2b; --accent: #4fc79b; --accent-soft: #1d3a2f; --mark: #6b5a12;
+            --chip: #262624; --code: #232321; --hit: #2c2814; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 36px 20px 100px; }
+  a { color: var(--accent); }
   h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .sub { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+  h1 a { color: inherit; text-decoration: none; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
   form { display: flex; gap: 8px; }
   input[type=search] { flex: 1; font-size: 17px; padding: 12px 14px; border-radius: 10px;
          border: 1px solid var(--line); background: var(--panel); color: var(--text); outline: none; }
   input[type=search]:focus { border-color: var(--accent); }
-  button { font-size: 15px; padding: 0 18px; border-radius: 10px; border: 0;
-           background: var(--accent); color: #fff; cursor: pointer; }
-  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+  button, .btn { font: inherit; font-size: 14px; padding: 0 16px; border-radius: 10px; border: 0;
+           background: var(--accent); color: #fff; cursor: pointer; text-decoration: none;
+           display: inline-flex; align-items: center; }
+  .ghost { background: var(--chip); color: var(--text); border: 1px solid var(--line);
+           padding: 5px 12px; font-size: 13px; border-radius: 8px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; align-items: center; }
   .filters label { background: var(--chip); border: 1px solid var(--line); border-radius: 999px;
                    padding: 3px 11px; font-size: 13px; cursor: pointer; user-select: none; }
   .filters input { margin: 0 5px 0 0; vertical-align: -1px; }
+  .filters .sep { flex: 1; }
   #meta { color: var(--muted); font-size: 13px; margin: 10px 0 18px; min-height: 18px; }
   .result { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-            padding: 14px 16px; margin-bottom: 12px; }
-  .result a.title { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 16px; }
-  .result a.title:hover { text-decoration: underline; }
+            padding: 14px 16px 12px; margin-bottom: 12px; }
+  .result .title { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 16px; cursor: pointer; }
+  .result .title:hover { text-decoration: underline; }
   .crumbs { color: var(--muted); font-size: 12.5px; margin: 2px 0 8px; word-break: break-word; }
   .snippet { white-space: pre-wrap; font-size: 14px; margin: 0; word-break: break-word; }
   .snippet.code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .full { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 6px; }
   mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
   .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
            background: var(--chip); border: 1px solid var(--line); color: var(--muted);
            margin-left: 6px; vertical-align: 2px; }
+  .badge.meaning { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
   .examples { color: var(--muted); font-size: 13px; }
-  .examples a { color: var(--accent); cursor: pointer; margin-right: 10px; }
+  .examples a { cursor: pointer; margin-right: 10px; }
   footer { color: var(--muted); font-size: 12px; margin-top: 40px; }
+
+  /* rendered document text */
+  .md p { margin: 0 0 10px; white-space: pre-wrap; word-break: break-word; }
+  .md pre { background: var(--code); border: 1px solid var(--line); border-radius: 8px;
+            padding: 10px 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.45; margin: 0 0 12px; }
+  .md code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.92em; }
+  .md :not(pre) > code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
+  .md table { border-collapse: collapse; margin: 0 0 12px; font-size: 13.5px; display: block; overflow-x: auto; }
+  .md td { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+  .md tr:first-child td { font-weight: 600; background: var(--chip); }
+  .md ol, .md ul { margin: 0 0 10px; padding-left: 22px; }
+  .md .callout { border-left: 3px solid var(--accent); background: var(--accent-soft);
+                 padding: 6px 10px; border-radius: 0 8px 8px 0; margin: 0 0 10px; white-space: pre-wrap; }
+
+  /* document viewer */
+  .doc-top { position: sticky; top: 0; background: var(--bg); padding: 10px 0 8px; z-index: 2;
+             border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .doc-top .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .doc-top h2 { font-size: 20px; margin: 8px 0 2px; }
+  .doc-top .grow { flex: 1; }
+  .sec { padding: 4px 14px 2px; margin: 0 -14px; border-left: 3px solid transparent; border-radius: 0 8px 8px 0; }
+  .sec.hit { background: var(--hit); border-left-color: var(--accent); }
+  .sec.match { border-left-color: var(--line); }
+  .sec h3, .sec h4, .sec h5 { margin: 18px 0 8px; }
+  .sec h3 { font-size: 18px; } .sec h4 { font-size: 16px; } .sec h5 { font-size: 14.5px; }
+  .orig-toggle { font-size: 12px; color: var(--muted); cursor: pointer; }
+  .codeview { background: var(--code); border: 1px solid var(--line); border-radius: 8px;
+              overflow-x: auto; font: 12.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .codeview .ln { display: flex; }
+  .codeview .ln.hit { background: var(--hit); }
+  .codeview .no { color: var(--muted); text-align: right; min-width: 3.5em; padding: 0 10px 0 6px;
+                  user-select: none; border-right: 1px solid var(--line); }
+  .codeview .tx { padding: 0 12px; white-space: pre; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Unitree R1 docs search</h1>
+  <h1><a href="#">Unitree R1 docs search</a></h1>
   <p class="sub">Support site, SDK code, GitHub READMEs and issues in one place. Unofficial.</p>
-  <form id="f">
-    <input type="search" id="q" placeholder="e.g. backup the jetson, arm sdk dds example, L2+B" autofocus autocomplete="off">
-    <button type="submit">Search</button>
-  </form>
-  <div class="filters" id="filters">
-    <label><input type="checkbox" value="support" checked>Support site</label>
-    <label><input type="checkbox" value="github-doc" checked>GitHub docs</label>
-    <label><input type="checkbox" value="github-code" checked>Code</label>
-    <label><input type="checkbox" value="issue" checked>Issues</label>
-  </div>
-  <div id="meta"></div>
-  <div id="results">
-    <p class="examples">Try:
-      <a>backup and recovery</a><a>R1 loco client python</a><a>dex3 hand dds</a><a>development computing unit IP</a><a>damping mode</a>
-    </p>
-  </div>
+
+  <section id="search-view">
+    <form id="f">
+      <input type="search" id="q" placeholder="e.g. backup the jetson, arm sdk dds example, L2+B" autofocus autocomplete="off">
+      <button type="submit">Search</button>
+    </form>
+    <div class="filters" id="filters">
+      <label><input type="checkbox" value="support" checked>Support site</label>
+      <label><input type="checkbox" value="github-doc" checked>GitHub docs</label>
+      <label><input type="checkbox" value="github-code" checked>Code</label>
+      <label><input type="checkbox" value="issue" checked>Issues</label>
+      <span class="sep"></span>
+      <label id="sem-toggle" hidden title="Also find sections that mean the same thing with different words"><input type="checkbox" id="sem" checked>Search by meaning</label>
+    </div>
+    <div id="meta"></div>
+    <div id="results">
+      <p class="examples">Try:
+        <a>backup and recovery</a><a>R1 loco client python</a><a>dex3 hand dds</a><a>development computing unit IP</a><a>damping mode</a>
+      </p>
+    </div>
+  </section>
+
+  <section id="doc-view" hidden></section>
   <footer id="stats"></footer>
 </main>
 <script>
-const $ = (s) => document.querySelector(s);
+const $ = (s, el = document) => el.querySelector(s);
 const LABEL = {"support": "support site", "github-doc": "GitHub doc", "github-code": "code", "issue": "issue"};
+let STATS = {};
 
-function highlight(el, text, terms) {
-  const keys = terms.filter(t => t.length > 1).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (!keys.length) { el.textContent = text; return; }
-  const re = new RegExp("(" + keys.join("|") + ")", "gi");
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+function badge(text, cls = "") { return el("span", {class: "badge " + cls, text}); }
+
+// ---------------------------------------------------------------- highlighting
+function termRegex(terms) {
+  const keys = (terms || []).filter(t => t.length > 1).sort((a, b) => b.length - a.length)
+    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return keys.length ? new RegExp("(" + keys.join("|") + ")", "gi") : null;
+}
+function addText(parent, text, re) {
+  if (!re) { parent.append(text); return; }
   let last = 0;
   for (const m of text.matchAll(re)) {
-    el.append(document.createTextNode(text.slice(last, m.index)));
-    const mk = document.createElement("mark"); mk.textContent = m[0]; el.append(mk);
+    parent.append(text.slice(last, m.index));
+    parent.append(el("mark", {text: m[0]}));
     last = m.index + m[0].length;
   }
-  el.append(document.createTextNode(text.slice(last)));
+  parent.append(text.slice(last));
+}
+const URL_RE = /(https?:\/\/[^\s<>"')\]]+)/g;
+function inline(parent, text, re) {
+  // `code`, links, then highlighted plain text
+  text.split(/(`[^`\n]+`)/g).forEach(part => {
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) {
+      const c = el("code"); addText(c, part.slice(1, -1), re); parent.append(c); return;
+    }
+    let last = 0;
+    for (const m of part.matchAll(URL_RE)) {
+      addText(parent, part.slice(last, m.index), re);
+      parent.append(el("a", {href: m[0], target: "_blank", rel: "noopener", text: m[0]}));
+      last = m.index + m[0].length;
+    }
+    addText(parent, part.slice(last), re);
+  });
 }
 
-function badge(text) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; return b; }
+// ------------------------------------------------- tiny renderer for cleaned docs
+function renderMd(text, terms) {
+  const re = termRegex(terms);
+  const root = el("div", {class: "md"});
+  const lines = text.replace(/\r/g, "").split("\n");
+  let para = [];
+  const flush = () => {
+    if (!para.length) return;
+    const joined = para.join("\n");
+    const callout = /^(Note|Warning|Tip|Danger|Caution|Info|Important):/i.test(joined);
+    const p = el(callout ? "div" : "p", callout ? {class: "callout"} : {});
+    inline(p, joined, re); root.append(p); para = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) {                          // code block
+      flush(); const body = [];
+      for (i++; i < lines.length && !/^\s*(```|~~~)/.test(lines[i]); i++) body.push(lines[i]);
+      const code = el("code"); addText(code, body.join("\n"), re);
+      root.append(el("pre", {}, code)); continue;
+    }
+    if (line.includes(" | ") && (lines[i + 1] || "").includes(" | ")) {   // table
+      flush(); const table = el("table");
+      for (; i < lines.length && lines[i].includes(" | "); i++) {
+        const tr = el("tr");
+        lines[i].split(" | ").forEach(cell => { const td = el("td"); inline(td, cell.trim(), re); tr.append(td); });
+        table.append(tr);
+      }
+      i--; root.append(table); continue;
+    }
+    const li = line.match(/^\s*(\d+[.)]|[-*•])\s+(.*)$/);
+    if (li) {                                                      // list
+      flush(); const ordered = /\d/.test(li[1]); const list = el(ordered ? "ol" : "ul");
+      if (ordered) list.setAttribute("start", parseInt(li[1]) || 1);
+      for (; i < lines.length; i++) {
+        const m = lines[i].match(/^\s*(\d+[.)]|[-*•])\s+(.*)$/);
+        if (!m) break;
+        const item = el("li"); inline(item, m[2], re); list.append(item);
+      }
+      i--; root.append(list); continue;
+    }
+    const video = line.match(/^\[video\]\s+(\S+)/);
+    if (video) { flush(); root.append(el("p", {}, el("a", {href: video[1], target: "_blank", rel: "noopener", text: "▶ Watch video"}))); continue; }
+    if (!line.trim()) { flush(); continue; }
+    para.push(line);
+  }
+  flush();
+  return root;
+}
 
-async function run(q) {
-  const sources = [...document.querySelectorAll("#filters input:checked")].map(i => i.value);
+// ----------------------------------------------------------------------- routing
+function route() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("doc")) { showDoc(h.get("doc"), h.get("hit"), h.get("q") || ""); }
+  else { $("#doc-view").hidden = true; $("#search-view").hidden = false;
+         const q = h.get("q"); if (q && q !== lastQuery) { $("#q").value = q; runSearch(q); } }
+}
+window.addEventListener("hashchange", route);
+function go(params) { location.hash = new URLSearchParams(params).toString(); }
+
+// ------------------------------------------------------------------------ search
+let lastQuery = null, searchScroll = 0;
+async function runSearch(q) {
   if (!q.trim()) return;
-  history.replaceState(null, "", "?q=" + encodeURIComponent(q));
+  lastQuery = q;
+  const sources = [...document.querySelectorAll("#filters input[value]:checked")].map(i => i.value);
+  const mode = STATS.semantic ? ($("#sem").checked ? "auto" : "keyword") : "keyword";
   const t0 = performance.now();
-  const r = await fetch("/api/search?k=20&q=" + encodeURIComponent(q) + "&source=" + sources.join(","));
+  const r = await fetch(`/api/search?k=20&mode=${mode}&q=${encodeURIComponent(q)}&source=${sources.join(",")}`);
   const data = await r.json();
   const box = $("#results"); box.replaceChildren();
   $("#meta").textContent = `${data.results.length} results in ${Math.round(performance.now() - t0)} ms`;
   if (!data.results.length) { box.textContent = "No results. Try other words, or fewer of them."; return; }
-  for (const res of data.results) {
-    const d = document.createElement("div"); d.className = "result";
-    const a = document.createElement("a"); a.className = "title"; a.href = res.url; a.target = "_blank";
-    a.rel = "noopener"; a.textContent = res.title; d.append(a);
-    d.append(badge(LABEL[res.source] || res.source));
-    if (res.lang === "zh") d.append(badge(res.translated ? "translated from Chinese" : "Chinese"));
-    if (res.newer_than_en) d.append(badge("newer than the English page"));
-    const c = document.createElement("div"); c.className = "crumbs";
-    c.textContent = res.section + (res.updated ? "  ·  " + res.updated : ""); d.append(c);
-    const p = document.createElement("p"); p.className = "snippet" + (res.source === "github-code" ? " code" : "");
-    highlight(p, res.snippet.replace(/^\s*(```|~~~)\w*\s*$/gm, "").replace(/\n{3,}/g, "\n\n"), res.terms); d.append(p);
-    box.append(d);
-  }
+  for (const res of data.results) box.append(resultCard(res, q));
 }
 
-$("#f").addEventListener("submit", (e) => { e.preventDefault(); run($("#q").value); });
-$("#filters").addEventListener("change", () => run($("#q").value));
-document.querySelectorAll(".examples a").forEach(a => a.addEventListener("click", () => { $("#q").value = a.textContent; run(a.textContent); }));
-const initial = new URLSearchParams(location.search).get("q");
-if (initial) { $("#q").value = initial; run(initial); }
+function resultCard(res, q) {
+  const open = () => { searchScroll = window.scrollY; go({doc: res.doc_id, hit: res.id, q}); };
+  const d = el("div", {class: "result"});
+  d.append(el("a", {class: "title", text: res.title, onclick: open, tabindex: 0}));
+  d.append(badge(LABEL[res.source] || res.source));
+  if (res.match === "meaning") d.append(badge("matched by meaning", "meaning"));
+  if (res.lang === "zh") d.append(badge(res.translated ? "translated from Chinese" : "Chinese"));
+  if (res.newer_than_en) d.append(badge("newer than the English page"));
+  const dated = res.updated && !res.source.startsWith("github");
+  d.append(el("div", {class: "crumbs", text: res.section + (dated ? "  ·  " + res.updated : "")}));
+  const isCode = res.source === "github-code";
+  const snip = el("p", {class: "snippet" + (isCode ? " code" : "")});
+  addText(snip, res.snippet.replace(/^\s*(```|~~~)\w*\s*$/gm, "").replace(/\n{3,}/g, "\n\n"), termRegex(res.terms));
+  d.append(snip);
+  let full = null;
+  const more = el("button", {class: "ghost", type: "button", text: "Show full section", onclick: () => {
+    if (!full) {
+      full = el("div", {class: "full"});
+      if (isCode) { const pre = el("pre", {class: "codeview", style: "padding:8px 12px"}); addText(pre, res.text, termRegex(res.terms)); full.append(pre); }
+      else full.append(renderMd(res.text, res.terms));
+      d.insertBefore(full, actions); snip.hidden = true; more.textContent = "Show less";
+    } else { const show = full.hidden; full.hidden = !show; snip.hidden = show; more.textContent = show ? "Show less" : "Show full section"; }
+  }});
+  const actions = el("div", {class: "actions"},
+    more,
+    el("button", {class: "ghost", type: "button", text: "Open document", onclick: open}),
+    el("a", {class: "ghost", href: res.url, target: "_blank", rel: "noopener", text: "Original ↗"}));
+  d.append(actions);
+  return d;
+}
+
+// ---------------------------------------------------------------------- document
+async function showDoc(docId, hitId, q) {
+  $("#search-view").hidden = true;
+  const view = $("#doc-view"); view.hidden = false; view.replaceChildren(el("p", {class: "sub", text: "Loading…"}));
+  const r = await fetch(`/api/doc?id=${encodeURIComponent(docId)}&q=${encodeURIComponent(q)}`);
+  if (!r.ok) { view.replaceChildren(el("p", {text: "Document not found."})); return; }
+  const doc = await r.json();
+  const re = termRegex(doc.terms);
+
+  const back = el("button", {class: "ghost", type: "button", text: "← Results", onclick: () => {
+    if (lastQuery !== null) { history.back(); setTimeout(() => window.scrollTo(0, searchScroll), 50); }
+    else go(q ? {q} : {});
+  }});
+  const matches = [];
+  const counter = el("span", {class: "sub", style: "margin:0;font-size:13px"});
+  let cur = -1;
+  const jump = (dir) => {
+    if (!matches.length) return;
+    cur = (cur + dir + matches.length) % matches.length;
+    matches[cur].scrollIntoView({behavior: "smooth", block: "center"});
+    counter.textContent = `match ${cur + 1} of ${matches.length}`;
+  };
+  const top = el("div", {class: "doc-top"},
+    el("div", {class: "row"}, back, el("span", {class: "grow"}), counter,
+      el("button", {class: "ghost", type: "button", text: "↑", title: "Previous match", onclick: () => jump(-1)}),
+      el("button", {class: "ghost", type: "button", text: "↓", title: "Next match", onclick: () => jump(1)}),
+      el("a", {class: "ghost", href: doc.url, target: "_blank", rel: "noopener", text: "Original ↗"})),
+    el("h2", {text: doc.title}),
+    el("div", {class: "crumbs"}, (doc.breadcrumb || []).join(" › "), badge(LABEL[doc.source] || doc.source),
+      doc.translated ? badge("translated from Chinese") : null, doc.updated && !doc.source.startsWith("github") ? badge(doc.updated) : null));
+  const body = el("div");
+  view.replaceChildren(top, body);
+  let target = null;
+
+  if (doc.code !== undefined) {
+    const hit = (doc.windows || []).find(w => w.id === hitId);
+    const box = el("div", {class: "codeview"});
+    doc.code.split("\n").forEach((line, i) => {
+      const n = i + 1;
+      const inHit = hit && n >= hit.line_start && n <= hit.line_end;
+      const tx = el("span", {class: "tx"}); addText(tx, line || " ", re);
+      const row = el("div", {class: "ln" + (inHit ? " hit" : "")}, el("span", {class: "no", text: n}), tx);
+      if (inHit && !target) target = row;
+      box.append(row);
+    });
+    body.append(box);
+    box.querySelectorAll("mark").forEach(m => matches.push(m));
+  } else {
+    let prev = [];
+    for (const s of doc.sections) {
+      const sec = el("div", {class: "sec" + (s.id === hitId ? " hit" : s.matches ? " match" : ""), id: "s-" + s.id});
+      let common = 0;
+      while (common < prev.length && common < s.path.length && prev[common] === s.path[common]) common++;
+      for (let d = common; d < s.path.length; d++) sec.append(el("h" + Math.min(3 + d, 5), {text: s.path[d]}));
+      prev = s.path;
+      const content = renderMd(s.text, doc.terms);
+      sec.append(content);
+      if (s.text_orig) {
+        let showing = false; const orig = renderMd(s.text_orig, []); orig.hidden = true; sec.append(orig);
+        sec.append(el("div", {class: "orig-toggle", text: "Show original Chinese", onclick: (e) => {
+          showing = !showing; orig.hidden = !showing; content.hidden = showing;
+          e.target.textContent = showing ? "Show English translation" : "Show original Chinese";
+        }}));
+      }
+      if (s.id === hitId) target = sec;
+      body.append(sec);
+    }
+    body.querySelectorAll("mark").forEach(m => matches.push(m));
+  }
+  counter.textContent = matches.length ? `${matches.length} matches` : "";
+  requestAnimationFrame(() => {
+    if (target) {
+      const y = target.getBoundingClientRect().top + window.scrollY - top.offsetHeight - 16;
+      window.scrollTo(0, Math.max(0, y));
+      cur = matches.findIndex(m => target.contains(m)) - 1;
+    } else window.scrollTo(0, 0);
+  });
+}
+
+// --------------------------------------------------------------------------- init
+$("#f").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#q").value; if (q.trim()) { go({q}); runSearch(q); } });
+$("#filters").addEventListener("change", () => { if (lastQuery) runSearch(lastQuery); });
+document.querySelectorAll(".examples a").forEach(a => a.addEventListener("click", () => { $("#q").value = a.textContent; go({q: a.textContent}); }));
 fetch("/api/stats").then(r => r.json()).then(s => {
-  $("#stats").textContent = `${s.documents} documents · ${s.chunks} sections indexed. Content belongs to Unitree Robotics; always check the linked original.`;
+  STATS = s;
+  $("#sem-toggle").hidden = !s.semantic;
+  $("#stats").textContent = `${s.documents} documents · ${s.chunks} sections indexed` +
+    (s.semantic ? ` · meaning search: ${s.semantic}` : "") +
+    ". Content belongs to Unitree Robotics; always check the linked original.";
+  route();
 });
 </script>
 </body>

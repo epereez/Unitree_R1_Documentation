@@ -1,7 +1,8 @@
 """Local web UI + JSON API, standard library only.
 
     GET /                      search page
-    GET /api/search?q=...&k=10&source=support,github-doc,github-code,issue
+    GET /api/search?q=...&k=10&source=support,github-doc,github-code,issue&mode=auto|keyword|hybrid
+    GET /api/doc?id=<doc_id>&q=...   whole document, for the built-in viewer
     GET /api/stats
 """
 from __future__ import annotations
@@ -11,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
-from .search import Searcher
+from .search import MODES, Searcher
 
 
 def _page() -> bytes:
@@ -48,7 +49,16 @@ def make_handler(searcher: Searcher):
                 except ValueError:
                     k = 10
                 src = [s for s in (qs.get("source") or [""])[0].split(",") if s]
-                self._json({"query": q, "results": searcher.search(q, k=k, sources=src or None)})
+                mode = (qs.get("mode") or ["auto"])[0]
+                if mode not in MODES:
+                    mode = "auto"
+                self._json({"query": q, "results": searcher.search(q, k=k, sources=src or None, mode=mode)})
+            elif url.path == "/api/doc":
+                doc = searcher.document((qs.get("id") or [""])[0], (qs.get("q") or [""])[0][:500])
+                if doc is None:
+                    self._json({"error": "document not found"}, 404)
+                else:
+                    self._json(doc)
             elif url.path == "/api/stats":
                 self._json(searcher.stats())
             else:

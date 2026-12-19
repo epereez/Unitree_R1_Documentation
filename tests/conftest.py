@@ -48,3 +48,23 @@ def fixture_text(name: str) -> str:
 @pytest.fixture
 def fake():
     return FakeFetcher
+
+
+@pytest.fixture(scope="session")
+def raw():
+    """Raw records for every source, built from the recorded responses."""
+    from test_github import repo_routes
+    from test_support import collect, routes
+
+    from r1docs.collectors import github as gh
+
+    sup = collect(FakeFetcher(routes()))
+    repos = gh.collect_repos(FakeFetcher(repo_routes()), repos=["unitree_sdk2_python"], log=lambda *_: None)
+    issues = [{"key": "unitree_sdk2_python#194", "repo": "unitree_sdk2_python", "number": 194,
+               "title": "[R1] wave hand not working", "state": "open", "is_pr": False, "labels": [],
+               "updated": "2026-12-01", "url": "https://github.com/x/194",
+               "body": "Basic locomotion works but wave hand does nothing on my R1.",
+               "comments": ["You need firmware 1.2 for arm actions."]}]
+    return sup, repos, issues
+
+

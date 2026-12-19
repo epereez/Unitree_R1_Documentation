@@ -64,12 +64,17 @@ r1docs download
 
 Run `r1docs update` again any time. Only pages and files that changed are downloaded again.
 
+In the web page, **Show full section** expands a result in place. Click a title (or
+**Open document**) to read the whole document without leaving the search: it scrolls to the
+section that matched, highlights your words, and lets you jump between matches with ↑ ↓.
+Code files open with line numbers. **Original ↗** is always there when you need the source.
+
 | Command | What it does |
 |---|---|
 | `update` | `collect` + `build` |
 | `collect [--sources support,github,issues] [--all-repos]` | download or refresh raw documents |
-| `build [--translate]` | clean, chunk, optionally translate, and index |
-| `search QUERY [-k N] [--source …] [--json]` | search from the terminal |
+| `build [--translate] [--semantic]` | clean, chunk, optionally translate and embed, and index |
+| `search QUERY [-k N] [--source …] [--mode auto/keyword/hybrid] [--json]` | search from the terminal |
 | `serve [--port 8765]` | local web UI and JSON API (`/api/search?q=`) |
 | `stats` | what is indexed and where it is stored |
 | `download` / `pack` | fetch / create a prebuilt index zip |
@@ -88,6 +93,24 @@ offline (GPU if available). Only Chinese text is translated; code and identifier
 left untouched (`// 0 为阻尼模式` becomes `// 0 is damping mode`). Translations are cached, so
 rebuilding is fast. Without translation, Chinese queries still work, because Chinese text is
 indexed as character pairs.
+
+### Search by meaning (optional)
+
+Keyword search can't connect *"restore the jetson"* with a page titled *"Docking Station
+System Recovery"*, because they share no words. Semantic search embeds every section with a
+small model ([BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) via
+[fastembed](https://github.com/qdrant/fastembed), ONNX, no PyTorch, runs on CPU) and merges
+both rankings with reciprocal rank fusion, so exact matches like error codes and function names
+still come first.
+
+```bash
+pip install "unitree-r1-docs[semantic] @ git+https://github.com/epereez/Unitree_R1_Documentation"
+r1docs build --semantic     # downloads the model once; later builds only embed changed sections
+```
+
+Searches then use both automatically. Results found only through meaning are labeled
+*matched by meaning*, and the web page has a toggle to turn it off. If you skip `--translate`,
+use a multilingual model: `--embed-model sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
 
 ### GitHub rate limits
 
@@ -133,7 +156,7 @@ collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ─�
    `rt/lowcmd`, `0x200`. It also splits code identifiers (`r1_loco_client` → `r1 loco client`).
    Queries are expanded with R1 synonyms (`jetson` ≈ `orin`/`backpack`/`docking`,
    `backup` ≈ `image`/`dd`/`restore`) at reduced weight. Edit `src/r1docs/synonyms.py` to add
-   more.
+   more. With `--semantic`, embedding similarity is fused in as a second ranking.
 
 Data lives in a per-user folder: `%LOCALAPPDATA%\r1docs` on Windows,
 `~/Library/Application Support/r1docs` on macOS, `~/.local/share/r1docs` on Linux. Override it

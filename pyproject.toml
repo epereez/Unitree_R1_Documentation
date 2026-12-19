@@ -24,7 +24,9 @@ dependencies = []
 [project.optional-dependencies]
 # Offline Chinese -> English translation (MarianMT). Pulls in PyTorch.
 translate = ["transformers>=4.30", "sentencepiece", "sacremoses", "torch"]
-dev = ["pytest>=7"]
+# Meaning-based (semantic) search. ONNX runtime, no PyTorch.
+semantic = ["fastembed>=0.3", "numpy"]
+dev = ["pytest>=7", "numpy"]
 
 [project.scripts]
 r1docs = "r1docs.cli:main"

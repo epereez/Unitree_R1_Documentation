@@ -44,6 +44,7 @@ class Hit:
     score: float
     chunk: dict
     terms: List[str]
+    index: int = -1
 
 
 INDEX_FORMAT = 1
@@ -99,11 +100,18 @@ class BM25Index:
     def __len__(self) -> int:
         return self.n
 
-    def search(self, query: str, k: int = 10, *, sources: Optional[Iterable[str]] = None,
-               per_doc: int = 2, synonyms: bool = True) -> List[Hit]:
+    def allowed(self, i: int, sources: Optional[set]) -> bool:
+        if not sources:
+            return True
+        c = self.chunks[i]
+        return kind_of(c) in sources or c.get("source") in sources
+
+    def rank(self, query: str, *, sources: Optional[Iterable[str]] = None,
+             synonyms: bool = True) -> Tuple[List[Tuple[float, int]], Dict[int, set]]:
+        """All matching chunks as (score, chunk index), best first, plus matched terms."""
         q_tokens = tokenize(query)
         if not q_tokens:
-            return []
+            return [], {}
         weights = expand(q_tokens) if synonyms else {t: 1.0 for t in q_tokens}
         allowed = set(sources) if sources else None
 
@@ -123,11 +131,10 @@ class BM25Index:
         typed = {t for t, w in weights.items() if w >= 1.0}
         ranked: List[Tuple[float, int]] = []
         for i, s in scores.items():
-            c = self.chunks[i]
-            kind = kind_of(c)
-            if allowed and kind not in allowed and c.get("source") not in allowed:
+            if not self.allowed(i, allowed):
                 continue
-            s *= SOURCE_PRIOR.get(kind, 1.0)
+            c = self.chunks[i]
+            s *= SOURCE_PRIOR.get(kind_of(c), 1.0)
             # reward chunks that contain more of the typed words
             if typed:
                 s *= 0.5 + 0.5 * len(matched[i]) / len(typed)
@@ -137,7 +144,11 @@ class BM25Index:
                 s *= 0.9
             ranked.append((s, i))
         ranked.sort(reverse=True)
+        return ranked, matched
 
+    def search(self, query: str, k: int = 10, *, sources: Optional[Iterable[str]] = None,
+               per_doc: int = 2, synonyms: bool = True) -> List[Hit]:
+        ranked, matched = self.rank(query, sources=sources, synonyms=synonyms)
         hits: List[Hit] = []
         per: Counter = Counter()
         for s, i in ranked:
@@ -145,7 +156,7 @@ class BM25Index:
             if per[doc] >= per_doc:
                 continue
             per[doc] += 1
-            hits.append(Hit(s, self.chunks[i], sorted(matched[i])))
+            hits.append(Hit(s, self.chunks[i], sorted(matched[i]), i))
             if len(hits) >= k:
                 break
         return hits

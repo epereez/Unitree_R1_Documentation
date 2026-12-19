@@ -4,30 +4,14 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import FakeFetcher
-from test_github import repo_routes
-from test_support import collect, routes
 
 from r1docs import cli
-from r1docs.collectors import github as gh
 from r1docs.config import Paths
 from r1docs.normalize import build_chunks
 from r1docs.search import Searcher
 from r1docs.server import make_handler
 from r1docs.store import write_jsonl
 from r1docs.translate import TranslationCache, translate_chunks
-
-
-@pytest.fixture(scope="module")
-def raw():
-    sup = collect(FakeFetcher(routes()))
-    repos = gh.collect_repos(FakeFetcher(repo_routes()), repos=["unitree_sdk2_python"], log=lambda *_: None)
-    issues = [{"key": "unitree_sdk2_python#194", "repo": "unitree_sdk2_python", "number": 194,
-               "title": "[R1] wave hand not working", "state": "open", "is_pr": False, "labels": [],
-               "updated": "2026-12-01", "url": "https://github.com/x/194",
-               "body": "Basic locomotion works but wave hand does nothing on my R1.",
-               "comments": ["You need firmware 1.2 for arm actions."]}]
-    return sup, repos, issues
 
 
 @pytest.fixture(scope="module")
