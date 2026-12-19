@@ -248,6 +248,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir", type=Path, default=None,
                    help=f"where data is kept (default: {config.default_data_dir()}; or set R1DOCS_HOME)")
     sub = p.add_subparsers(dest="cmd", required=True)
+    # Accept --data-dir after the command too (`r1docs download --data-dir X`).
+    # SUPPRESS keeps a value given before the command from being reset.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS,
+                        help="where data is kept (same as the global option)")
+    _add = sub.add_parser
+    sub.add_parser = lambda *a, **kw: _add(*a, parents=[common], **kw)
 
     def net(sp):
         sp.add_argument("--sources", help="comma list of: support,github,issues (default: all)")
@@ -313,7 +320,13 @@ def main(argv: Optional[List[str]] = None) -> None:
         except Exception:
             pass
     args = build_parser().parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except BrokenPipeError:  # output piped into `head`, `more`, … which closed early
+        try:
+            sys.stdout = open(os.devnull, "w")
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":

@@ -89,3 +89,11 @@ def test_pack_includes_only_matching_embeddings(built, tmp_path, capsys):
     assert "embeddings.npy" not in zipfile.ZipFile(zp2).namelist()
     assert "out of date" in capsys.readouterr().out
     assert np is not None
+
+
+def test_data_dir_works_before_or_after_the_command(tmp_path):
+    parser = cli.build_parser()
+    for argv in (["--data-dir", str(tmp_path), "stats"], ["stats", "--data-dir", str(tmp_path)],
+                 ["download", "--data-dir", str(tmp_path), "--url", "http://x/y.zip"]):
+        assert str(parser.parse_args(argv).data_dir) == str(tmp_path)
+    assert parser.parse_args(["stats"]).data_dir is None
