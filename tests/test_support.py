@@ -173,3 +173,16 @@ def test_bundled_manifest_is_valid():
     backup = next(t for t in tree if t["node"]["path"] == "Backup and Recovery")
     assert backup["parents"] == ["EDU Expansion Module"]
     assert backup["node"]["url"] == "https://doc-cdn.unitree.com/27/1564/en/27_1564_en"
+
+
+def test_space_moved_to_always_included_is_fetched_again():
+    etags = {u: '"v1"' for u in cdn_routes() if u.startswith("https://doc-cdn")}
+    first = collect_manifest(FakeFetcher(cdn_routes(), refuse=[API], etags=etags))
+    g1 = next(r for r in first if r["key"] == "Teleoperation/g1_tele/en")
+    assert g1["excluded"] and g1["content"] == ""          # filtered out: no R1 mention
+    f = FakeFetcher(cdn_routes(), refuse=[API], etags=etags)
+    second = support.collect(f, first, spaces_full=["R1_developer", "Teleoperation"],
+                             spaces_filtered=[], locales=["en", "zh"],
+                             manifest=MANIFEST, log=lambda *_: None)
+    g1 = next(r for r in second if r["key"] == "Teleoperation/g1_tele/en")
+    assert not g1["excluded"] and "G1 teleoperation" in g1["content"]

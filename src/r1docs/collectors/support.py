@@ -136,6 +136,10 @@ def collect(fetcher: Fetcher, existing: Iterable[dict] = (), *,
         updated = node.get("updateTime") or ""
         url = node.get("url") or ""
         old = cache.get(key)
+        if old and old.get("excluded") and not filtered:
+            # Skipped earlier as "not about the R1", but this space is now always
+            # included: the cached copy has no text, so download it afresh.
+            old = None
         same_listing = bool(old) and old.get("updated") == updated and old.get("content_url") == url
 
         if same_listing and old.get("excluded"):
