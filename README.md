@@ -42,10 +42,13 @@ all of it.
 Python 3.9 or newer, on Windows, macOS or Linux. The core has **no dependencies**.
 
 ```bash
-pip install git+https://github.com/epereez/Unitree_R1_Documentation
+pip install unitree-r1-docs
 ```
 
-(`pipx install git+https://…` works too and keeps it isolated.)
+(`pipx install unitree-r1-docs` works too and keeps it isolated.) Optional extras:
+`pip install "unitree-r1-docs[semantic]"` for search by meaning, `[translate]` for Chinese →
+English translation. To try unreleased changes, install from GitHub:
+`pip install git+https://github.com/epereez/Unitree_R1_Documentation`.
 
 ## Use
 
@@ -91,7 +94,7 @@ Filters for `--source`: `support`, `github-doc`, `github-code`, `issue`.
 ### Chinese → English translation (optional)
 
 ```bash
-pip install "unitree-r1-docs[translate] @ git+https://github.com/epereez/Unitree_R1_Documentation"
+pip install "unitree-r1-docs[translate]"
 r1docs build --translate
 ```
 
@@ -113,7 +116,7 @@ both rankings with reciprocal rank fusion, so exact matches like error codes and
 still come first.
 
 ```bash
-pip install "unitree-r1-docs[semantic] @ git+https://github.com/epereez/Unitree_R1_Documentation"
+pip install "unitree-r1-docs[semantic]"
 r1docs build --semantic     # downloads the model once; later builds only embed changed sections
 ```
 
@@ -222,7 +225,7 @@ collect ──► raw/*.jsonl ──► normalize ──► chunks.jsonl.gz ─�
    Markdown from `doc-cdn.unitree.com`. The list of pages comes from
    `robot-api.unitree.com`, but that API refuses non-browser clients (HTTP 567), so `r1docs`
    ships the R1 page list in `src/r1docs/data/support_manifest.json` and uses it whenever the
-   API says no ([how to refresh it](CONTRIBUTING.md)). Re-runs use ETag / If-Modified-Since,
+   API says no ([how to refresh it](https://github.com/epereez/Unitree_R1_Documentation/blob/main/CONTRIBUTING.md)). Re-runs use ETag / If-Modified-Since,
    so unchanged pages cost a tiny 304 response. If a Unitree server refuses access, the tool
    stops and keeps its cached copy instead of retrying or working around it.
    GitHub content comes from the trees API plus `raw.githubusercontent.com`.
@@ -272,9 +275,15 @@ The tag stays the same, so code releases (v0.2.0, …) never interfere with down
 The archive holds text from Unitree's documentation, so make sure you're comfortable
 redistributing it, ideally with Unitree's OK.
 
+## Releasing a new version (maintainers)
+
+Bump `__version__` in `src/r1docs/__init__.py` and `version` in `pyproject.toml`, commit, then
+push a matching tag: `git tag v0.2.0 && git push origin v0.2.0`. The *publish to PyPI* workflow
+(`.github/workflows/publish.yml`) runs the tests, builds and uploads it.
+
 ## Adding sources
 
-Everything to crawl is listed in [`src/r1docs/config.py`](src/r1docs/config.py):
+Everything to crawl is listed in [`src/r1docs/config.py`](https://github.com/epereez/Unitree_R1_Documentation/blob/main/src/r1docs/config.py):
 doc spaces (`SUPPORT_SPACES_FULL`, `SUPPORT_SPACES_FILTERED`) and repositories
 (`GITHUB_REPOS`). A new kind of source is a module in `src/r1docs/collectors/` that returns
 records, plus a `*_chunks` function in `normalize.py`.
@@ -288,7 +297,7 @@ records, plus a `*_chunks` function in `normalize.py`.
 - **"page-list API refused automated access":** expected. The bundled page list is used
   instead; nothing to do.
 - **A support page is missing:** it was probably added after the bundled page list was made.
-  Refresh the list ([CONTRIBUTING.md](CONTRIBUTING.md)) or open an issue.
+  Refresh the list ([CONTRIBUTING.md](https://github.com/epereez/Unitree_R1_Documentation/blob/main/CONTRIBUTING.md)) or open an issue.
 - **"doc-cdn.unitree.com refused access":** Unitree has closed the page server to scripts too.
   Your existing index keeps working; please open an issue.
 
@@ -299,8 +308,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Tests run offline against recorded API responses. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Tests run offline against recorded API responses. See [CONTRIBUTING.md](https://github.com/epereez/Unitree_R1_Documentation/blob/main/CONTRIBUTING.md).
 
 ## License
 
-MIT for the code (see [LICENSE](LICENSE)). Indexed content remains Unitree's.
+MIT for the code (see [LICENSE](https://github.com/epereez/Unitree_R1_Documentation/blob/main/LICENSE)). Indexed content remains Unitree's.
