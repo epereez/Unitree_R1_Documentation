@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "unitree-r1-docs"
-version = "0.1.0"
+version = "0.1.1"
 description = "Unofficial offline search engine for everything about the Unitree R1 humanoid: support docs, SDK code, GitHub READMEs and issues."
 readme = "README.md"
 requires-python = ">=3.9"

@@ -1,5 +1,9 @@
 # Unitree R1 Documentation Search
 
+[![PyPI](https://img.shields.io/pypi/v/unitree-r1-docs)](https://pypi.org/project/unitree-r1-docs/)
+[![Python](https://img.shields.io/pypi/pyversions/unitree-r1-docs)](https://pypi.org/project/unitree-r1-docs/)
+[![License: MIT](https://img.shields.io/pypi/l/unitree-r1-docs)](https://github.com/epereez/Unitree_R1_Documentation/blob/main/LICENSE)
+
 **One search box for everything about the Unitree R1 humanoid**: the official support
 site, the SDK examples, the GitHub READMEs, the source code and the GitHub issues where
 people report problems and get fixes. Use it from a local web page, the terminal, or
@@ -312,4 +316,7 @@ Tests run offline against recorded API responses. See [CONTRIBUTING.md](https://
 
 ## License
 
-MIT for the code (see [LICENSE](https://github.com/epereez/Unitree_R1_Documentation/blob/main/LICENSE)). Indexed content remains Unitree's.
+MIT for the code (see [LICENSE](https://github.com/epereez/Unitree_R1_Documentation/blob/main/LICENSE)).
+The MIT license covers this software only. Documentation, code and images collected from
+Unitree Robotics' websites and repositories remain the property of their owners and are
+subject to their own terms.
